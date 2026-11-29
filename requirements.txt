@@ -1,0 +1,2 @@
+# Voice clips for the kindergarten page. Not required to run the static page.
+edge-tts>=6.1.0
