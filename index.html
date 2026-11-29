@@ -54,7 +54,8 @@
   .layout { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-content: stretch; align-items: stretch; }
   .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
   .main-fit { min-width: 0; min-height: 0; height: 100%; display: grid; }
-  #puppetStage, #demoStage { width: 100%; height: 100%; aspect-ratio: auto; }
+  #puppetStage { width: 100%; height: 100%; aspect-ratio: auto; }
+  #demoStage { flex: 1 1 auto; width: 100%; height: auto; min-height: 0; aspect-ratio: auto; }
   #demoStage .pose-chip {
     font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 1.2; padding: 8px 16px; top: 14px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -87,24 +88,18 @@
   }
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
-  .cam-panel { min-width: 0; display: none; flex-direction: column; gap: 4px; min-height: 0; }
-  body.debug .cam-panel {
-    display: block; position: fixed; left: 0; top: 0; width: 320px; height: 180px;
-    opacity: 0; pointer-events: none; z-index: -1; overflow: hidden;
+  .cam-panel {
+    display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px;
+    width: 100%; min-width: 0; min-height: 0; position: static; opacity: 1;
+    pointer-events: auto; z-index: auto; overflow: hidden;
   }
-  body.debug.teacher-open .cam-panel {
-    display: flex; opacity: 1; pointer-events: auto; z-index: 35;
-    left: auto; right: max(16px, env(safe-area-inset-right)); top: 96px;
-    width: min(420px, 46vw); height: auto; max-height: 42vh; min-height: 140px;
-    background: rgba(20,12,8,.94); border: 2px solid var(--gold); border-radius: 16px; padding: 8px;
+  .cam-stage {
+    position: relative; flex: 0 0 auto; width: 100%; aspect-ratio: 16 / 9; height: auto;
+    min-height: 108px; background: #111; border-radius: 12px; overflow: hidden; border: 2px solid var(--line);
   }
-  body:not(.debug) .cam-panel {
-    display: block; position: fixed; left: 0; top: 0; width: 320px; height: 180px;
-    opacity: 0; pointer-events: none; z-index: -1; overflow: hidden;
-  }
-  .cam-stage { position: relative; flex: 1 1 auto; min-height: 96px; background: #111; border-radius: 12px; overflow: hidden; border: 2px solid var(--line); }
-  body.debug .joints { display: none; }
-  .layer { position: absolute; inset: 0; transform-origin: center center; }
+  .joints { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 16vh; overflow: auto; }
+  body.show-joints .joints { display: grid; }
+  .layer { position: absolute; transform-origin: center center; }
   .layer.mirrored { transform: scaleX(-1); }
   .layer video, .layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .layer video { object-fit: contain; background: #000; }
@@ -113,7 +108,6 @@
   .stat, .joint-read { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
   .stat .k, .joint-read .k { font-size: .78rem; color: var(--muted); }
   .stat .v, .joint-read .v { font-weight: 800; }
-  .joints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .msg { border-radius: 12px; padding: 10px 12px; }
   .msg[hidden] { display: none; }
   .msg.error { background: rgba(255,107,87,.14); border: 1px solid #ff6b57; color: #ffd6cf; }
@@ -251,13 +245,13 @@
     55% { transform: scale(1.25) rotate(8deg); opacity: 1; }
     100% { transform: scale(1) rotate(0deg); opacity: 1; }
   }
-  .score-card {
-    position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 4;
-    background: rgba(20,10,6,.45); border: 0; pointer-events: none; padding: 8px 12px;
+  .side .score-card {
+    position: static; left: auto; right: auto; bottom: auto; z-index: auto; flex: 0 0 auto;
+    background: linear-gradient(180deg, #4a2414, #2a140c); border: 2px solid #e2b15a;
+    pointer-events: none; padding: 6px 8px;
   }
   .score-card .score-top { display: none; }
-  .score-card .stars { text-align: center; font-size: clamp(2rem, 4vw, 3.2rem); }
-  .score-card .encourage { font-size: clamp(1.25rem, 2.4vw, 1.9rem); padding: 10px 12px; }
+  .score-card .encourage { font-size: clamp(1rem, 1.8vw, 1.35rem); padding: 8px 10px; }
 </style>
 </head>
 <body>
@@ -284,6 +278,22 @@
       </div>
       <canvas class="fx-canvas" id="fxCanvas" aria-hidden="true"></canvas>
       <div class="star-pop" id="starPop" hidden></div>
+    </section>
+    </div>
+    <aside class="side">
+      <section class="stage" id="demoStage" aria-label="示範皮影">
+        <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
+        <div class="puppet-rig" id="demoRig"></div>
+        <div class="pose-chip" id="demoChip">示範：站立</div>
+      </section>
+      <div class="cam-panel" id="camPanel" aria-label="鏡頭同骨架">
+        <div class="cam-stage"><div class="layer" id="layer">
+          <video id="video" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
+          <canvas id="skeleton" aria-hidden="true"></canvas>
+        </div></div>
+        <div class="msg error" id="panelError" hidden></div>
+        <div class="joints" id="joints"></div>
+      </div>
       <section class="score-card" id="scoreCard" aria-label="挑戰評分">
         <div class="score-top">
           <h2>挑戰評分</h2>
@@ -311,14 +321,6 @@
         <div class="charge" id="chargeBar" hidden><i id="chargeFill"></i></div>
         <div class="encourage" id="encourage">睇住示範，跟住武將做。</div>
       </section>
-    </section>
-    </div>
-    <aside class="side">
-      <section class="stage" id="demoStage" aria-label="示範皮影">
-        <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
-        <div class="puppet-rig" id="demoRig"></div>
-        <div class="pose-chip" id="demoChip">示範：站立</div>
-      </section>
     </aside>
   </div>
   <div class="kid-bar" role="toolbar" aria-label="玩">
@@ -338,9 +340,9 @@
       <button class="btn stop" id="btnStop" type="button" disabled>停止鏡頭</button>
       <button class="btn" id="btnMirror" type="button" aria-pressed="true">鏡像：開</button>
       <button class="btn" id="btnSwitch" type="button" hidden>切換鏡頭</button>
-      <button class="btn" id="btnMode" type="button" aria-pressed="true">除錯模式</button>
+      <button class="btn" id="btnMode" type="button" aria-pressed="false">關節數字：關</button>
       <button class="btn" id="btnRestart" type="button">重新啟動</button>
-      <span class="mode-chip" id="modeChip">而家：正式演出</span>
+      <span class="mode-chip" id="modeChip">關節數字：關</span>
     </div>
     <div class="teacher-row">
       <button class="btn" id="btnHalf" type="button" aria-pressed="false">全身模式</button>
@@ -358,14 +360,6 @@
       <span>私隱：影像只在本機瀏覽器內分析，不會上載、儲存或傳送。</span>
     </div>
   </div>
-</div>
-<div class="cam-panel" id="camPanel" aria-label="除錯畫面">
-  <div class="cam-stage"><div class="layer" id="layer">
-    <video id="video" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
-    <canvas id="skeleton" aria-hidden="true"></canvas>
-  </div></div>
-  <div class="msg error" id="panelError" hidden></div>
-  <div class="joints" id="joints"></div>
 </div>
 <script nomodule>
   document.getElementById('overlayError').hidden = false;
@@ -617,20 +611,22 @@ function updateSwitchButton() {
 }
 function setMode(mode) {
   state.mode = mode;
-  document.body.classList.toggle('debug', mode === 'debug');
-  const formal = mode === 'formal';
-  $('btnMode').textContent = formal ? '除錯模式' : '正式演出';
-  $('btnMode').setAttribute('aria-pressed', String(formal));
-  $('modeChip').textContent = formal ? '而家：正式演出' : '而家：除錯模式';
-  $('camPanel').setAttribute('aria-hidden', formal ? 'true' : 'false');
+  const showJoints = mode === 'debug';
+  document.body.classList.toggle('show-joints', showJoints);
+  $('btnMode').textContent = showJoints ? '關節數字：開' : '關節數字：關';
+  $('btnMode').setAttribute('aria-pressed', String(showJoints));
+  $('modeChip').textContent = showJoints ? '關節數字：開' : '關節數字：關';
+  $('camPanel').setAttribute('aria-hidden', 'false');
   layoutCanvases();
 }
 
 function layoutCanvases() {
   const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
-  const sw = camStage.clientWidth || 320, sh = camStage.clientHeight || 180;
+  const sw = camStage.clientWidth || 320, sh = camStage.clientHeight || Math.round((camStage.clientWidth || 320) * 9 / 16);
   const scale = Math.min(sw / vw, sh / vh);
-  const w = Math.round(vw * scale), h = Math.round(vh * scale);
+  const w = Math.max(1, Math.round(vw * scale)), h = Math.max(1, Math.round(vh * scale));
+  layer.style.right = 'auto';
+  layer.style.bottom = 'auto';
   layer.style.width = w + 'px';
   layer.style.height = h + 'px';
   layer.style.left = Math.round((sw - w) / 2) + 'px';
@@ -641,7 +637,10 @@ function layoutCanvases() {
 }
 new ResizeObserver(layoutCanvases).observe(puppetStage);
 new ResizeObserver(layoutCanvases).observe(camStage);
+window.addEventListener('resize', layoutCanvases);
 window.addEventListener('orientationchange', () => setTimeout(layoutCanvases, 300));
+video.addEventListener('loadedmetadata', layoutCanvases);
+video.addEventListener('resize', layoutCanvases);
 
 function environmentProblem() {
   if (typeof WebAssembly !== 'object') {
@@ -1007,8 +1006,7 @@ function handleResult(result, now) {
     return;
   }
   state.hasSkeleton = true;
-  if (state.mode === 'debug') drawSkeleton();
-  else sctx.clearRect(0, 0, skel.width, skel.height);
+  drawSkeleton();
   updatePersonUI(true);
   const world = result.worldLandmarks && result.worldLandmarks[0];
   state.lastWorld = world || null;
@@ -2283,14 +2281,13 @@ window.__puppet = {
   snapshot: () => {
     const cam = $('camPanel').getBoundingClientRect();
     const videoStyle = getComputedStyle($('camPanel'));
-    const formal = state.mode === 'formal';
     return {
       mode: state.mode, mirror: state.mirror, facing: puppet.facing,
       personDetected: state.personDetected, camStatus: state.camStatus,
       modelStatus: state.modelStatus, delegate: state.delegate,
       fps: state.fps, usable: state.usable, confidence: state.confidence,
       hasSkeleton: state.hasSkeleton, liveTracks: liveTracks(),
-      cameraVisible: !formal && videoStyle.opacity !== '0' && cam.width > 40 && cam.height > 40,
+      cameraVisible: videoStyle.display !== 'none' && videoStyle.opacity !== '0' && cam.width > 40 && cam.height > 40,
       parts: rig.querySelectorAll('img').length,
       cape: !!document.getElementById('j-cape'),
       game: {
