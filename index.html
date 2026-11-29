@@ -78,7 +78,7 @@
   }
   .puppet-rig {
     position: absolute; left: 50%; top: 56%; width: 0; height: 0; z-index: 1;
-    transform: translate(-50%, 0) scale(calc(100cqi / 2500px));
+    transform: translate(-50%, 0) scale(min(calc(100cqi / 2500px), calc(100cqb / 1406px)));
     transform-origin: 0 0;
     filter: drop-shadow(14px 22px 10px rgba(50, 35, 15, .38));
   }
@@ -596,6 +596,7 @@ function setCamStatus(s) {
   const [t, d] = map[s];
   setStat('stCam', t, d);
   const on = s === 'on';
+  $('btnStart').hidden = on;
   $('btnStart').disabled = on || s === 'starting';
   $('btnStop').disabled = !(on || s === 'starting');
   updateSwitchButton();
@@ -1360,21 +1361,37 @@ const nodes = buildWarrior(rig, '');
 const demoNodes = buildWarrior(demoRig, 'demo-');
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
+function setDemoDrop(dropPct) {
+  demoRig.style.marginTop = '0px';
+  demoRig.style.top = `calc(56% + ${dropPct}%)`;
+}
+function spinLinked(thighNode, shinNode, thighWorld, shinWorld, thighBase, shinBase) {
+  const thighRot = thighWorld - thighBase;
+  const shinRot = shinWorld - shinBase - thighRot;
+  spin(thighNode, thighRot);
+  spin(shinNode, shinRot);
+}
 function applyDemoPose(pose) {
   applyPose(demoNodes, pose);
-  const squatting = LEVELS[game.level] && LEVELS[game.level].id === 'squat';
-  if (!squatting) {
-    demoRig.style.marginTop = '0px';
+  const id = LEVELS[game.level] && LEVELS[game.level].id;
+  if (id === 'squat') {
+    const s = Math.max(0, Math.min(1, pose.squat || 0));
+    const frontThigh = 88 - s * 63;
+    const backThigh = 92 + s * 63;
+    const shin = 91;
+    spinLinked(demoNodes.thighF, demoNodes.shinF, frontThigh, shin, BASE.thighFront, BASE.shinFront);
+    spinLinked(demoNodes.thighB, demoNodes.shinB, backThigh, shin, BASE.thighBack, BASE.shinBack);
+    setDemoDrop(s * 9);
     return;
   }
-  const squat = Math.max(0, Math.min(1, pose.squat || 0));
-  const tFront = 90 - 0.62 * DEG;
-  const tBack = 90 - (-0.5) * DEG;
-  spin(demoNodes.thighF, tFront - squat * 6 - BASE.thighFront);
-  spin(demoNodes.thighB, tBack + squat * 6 - BASE.thighBack);
-  spin(demoNodes.shinF, (90 + squat * 46) - BASE.shinFront);
-  spin(demoNodes.shinB, (90 - squat * 40) - BASE.shinBack);
-  demoRig.style.marginTop = (squat * 78) + 'px';
+  if (id === 'oneleg') {
+    const lift = Math.max(0, Math.min(1, pose.liftR || 0));
+    spinLinked(demoNodes.thighB, demoNodes.shinB, 91, 91, BASE.thighBack, BASE.shinBack);
+    spinLinked(demoNodes.thighF, demoNodes.shinF, 90 - lift * 75, 91 + lift * 10, BASE.thighFront, BASE.shinFront);
+    setDemoDrop(0);
+    return;
+  }
+  setDemoDrop(0);
 }
 
 function applyPose(n, p) {
@@ -1420,8 +1437,8 @@ function renderPuppet() {
   const ox = clamp(puppet.sway, -0.1, 0.1);
   const oy = clamp(puppet.stageY, -0.05, 0.05);
   rig.style.left = `calc(50% + ${ox * 100}%)`;
-  rig.style.top = `calc(56% + ${oy * 100}%)`;
-  rig.style.marginTop = (squat * 90) + 'px';
+  rig.style.top = `calc(56% + ${oy * 100 + squat * 9}%)`;
+  rig.style.marginTop = '0px';
   rig.style.marginLeft = '0px';
 }
 
@@ -1441,9 +1458,9 @@ const LEVELS = [
   { id: 'kick', name: '踢腳', hint: '提起一隻腳，再放低。', kind: 'motion' },
 ];
 const DEMO_MS = 2800;
-const COUNT_MS = 3000;
+const COUNT_MS = 3600;
 const HOLD_MS = 1500;
-const PASS_SHOW_MS = 1400;
+const PASS_SHOW_MS = 2600;
 const ARC = 2 * Math.PI * 52;
 
 function skeleton(o = {}) {
@@ -1554,8 +1571,18 @@ function basePose(extra) {
 const CLIPS = {
   raise: { name: '舉劍', dur: 3.2, frames: [basePose({ elevR: 2.55, bendR: 0.5, elevL: 1.25 }), basePose({ elevR: 2.69, bendR: 0.54, elevL: 1.29 }), basePose({ elevR: 2.58, bendR: 0.48, elevL: 1.26 })] },
   swing: { name: '揮劍', dur: 2.4, frames: [basePose({ elevR: 2.65, bendR: 0.45, elevL: 1.25 }), basePose({ elevR: 1.05, bendR: 0.55, torso: 0.25, elevL: 1.2 }), basePose({ elevR: 2.6, bendR: 0.42, elevL: 1.25 })] },
-  squat: { name: '蹲下', dur: 3.4, frames: [basePose({ squat: 0.2, thighL: -0.5, thighR: 0.62, kneeL: 0.95, kneeR: 0.92 }), basePose({ squat: 0.95, thighL: -0.48, thighR: 0.58, kneeL: 1.55, kneeR: 1.5 }), basePose({ squat: 0.72, thighL: -0.5, thighR: 0.6, kneeL: 1.35, kneeR: 1.32 })] },
-  oneleg: { name: '單腳站位', dur: 3.4, frames: [basePose({ liftL: 0.92, thighL: 1.05, thighR: 0.85, kneeL: 1.4, kneeR: 1.25, squat: 0.8, elevL: 1.4, elevR: 1.28 }), basePose({ liftL: 1, thighL: 1.15, thighR: 0.89, kneeL: 1.5, kneeR: 1.29, squat: 0.86, elevL: 1.45, elevR: 1.32 }), basePose({ liftL: 0.94, thighL: 1.08, thighR: 0.86, kneeL: 1.42, kneeR: 1.26, squat: 0.82, elevL: 1.4, elevR: 1.3 })] },
+  squat: { name: '蹲下', dur: 4.8, frames: [
+    basePose({ squat: 0, torso: 0, elevL: 1.28, elevR: 1.28 }),
+    basePose({ squat: 1, torso: 0.2, elevL: 1.62, elevR: 1.62 }),
+    basePose({ squat: 1, torso: 0.2, elevL: 1.62, elevR: 1.62 }),
+    basePose({ squat: 0, torso: 0, elevL: 1.28, elevR: 1.28 }),
+  ] },
+  oneleg: { name: '單腳站位', dur: 4.4, frames: [
+    basePose({ liftR: 0, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+    basePose({ liftR: 1, squat: 0, torso: 0, elevL: 1.65, elevR: 1.65 }),
+    basePose({ liftR: 1, squat: 0, torso: 0, elevL: 1.65, elevR: 1.65 }),
+    basePose({ liftR: 0, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+  ] },
   kick: { name: '踢腳', dur: 2.4, frames: [basePose(), basePose({ liftR: 1, thighR: 1.15, thighL: -0.73, kneeR: 1.5, kneeL: 1.26, squat: 0.84, elevR: 1.42, elevL: 1.42 }), basePose()] },
 };
 const LOOPS = {
@@ -1633,7 +1660,7 @@ function rememberBody() {
 function standingEnough(player) {
   const lift = Math.max(player.liftL || 0, player.liftR || 0);
   const knee = Math.max(player.kneeL || 0, player.kneeR || 0);
-  return lift < 0.2 && knee < 1.15;
+  return lift < 0.2 && knee < 0.75;
 }
 function quietCalibrate() {
   if (!standingEnough(playerPose())) return;
@@ -1648,8 +1675,8 @@ function scoreSquat() {
   quietCalibrate();
   const ratio = puppet.legRatio;
   const hipY = puppet.hipY;
-  const baseR = game.baseLegRatio != null ? game.baseLegRatio : game.peakLegRatio;
-  const baseH = game.baseHipY != null ? game.baseHipY : game.peakHipY;
+  const baseR = game.baseLegRatio;
+  const baseH = game.baseHipY;
   if (!(baseR > 0.35) || !(baseH > 0.05) || !(ratio > 0) || !(hipY > 0)) {
     return { arms: 70, torso: 40, legs: 40, total: 40, hint: '企直一下，等我記住你嘅身高。' };
   }
@@ -1874,8 +1901,6 @@ function beginLevel(i) {
     game.baseLegRatio = null;
     game.baseHipY = null;
     game.baseN = 0;
-    game.peakLegRatio = null;
-    game.peakHipY = null;
   }
   demo.level = -1;
   demo.hold = '';
@@ -1887,6 +1912,7 @@ function beginLevel(i) {
   paintCharge(0, false, false);
   const pop = $('starPop');
   if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  cueAction();
 }
 
 function jumpToLive(i) {
@@ -1981,26 +2007,23 @@ function gameTick(now) {
     if (now - game.phaseStart >= DEMO_MS) {
       game.phase = 'countdown';
       game.phaseStart = now;
-      game.shownCount = 0;
+      game.shownCount = -1;
       showLevelChrome();
       $('countOverlay').hidden = false;
     }
   } else if (game.phase === 'countdown') {
-    const left = COUNT_MS - (now - game.phaseStart);
-    const n = Math.max(1, Math.ceil(left / 1000));
-    if (n !== game.shownCount) {
-      game.shownCount = n;
-      if (n <= 1) {
-        $('countNum').textContent = '開始';
-        speak('開始');
-      } else {
-        $('countNum').textContent = String(n);
-        speak(n === 2 ? '二' : '三');
-      }
-      beep(n);
+    const elapsed = now - game.phaseStart;
+    const step = Math.min(3, Math.floor(elapsed / (COUNT_MS / 4)));
+    if (step !== game.shownCount) {
+      game.shownCount = step;
+      const labels = ['3', '2', '1', '開始'];
+      const lines = ['三', '二', '一', '開始'];
+      $('countNum').textContent = labels[step];
+      speak(lines[step]);
+      beep(step === 3 ? 1 : 3 - step);
     }
     $('countOverlay').hidden = false;
-    if (left <= 0) {
+    if (elapsed >= COUNT_MS) {
       game.phase = 'live';
       game.liveStart = now;
       game.holdStart = 0;
@@ -2014,7 +2037,6 @@ function gameTick(now) {
       $('encourage').textContent = LEVELS[game.level].kind === 'motion'
         ? '跟住示範做完個動作。'
         : '開始啦！擺定個動作，穩住幾秒。';
-      cueAction();
     }
   } else if (game.phase === 'live') {
     const motionLevel = LEVELS[game.level].kind === 'motion';
@@ -2105,14 +2127,14 @@ function resumeAudio() {
 }
 function unlockAudio() {
   const ctx = resumeAudio();
-  const clip = voiceCache.get('count_go');
-  if (clip) {
-    clip.muted = true;
-    const played = clip.play();
-    const done = () => { clip.pause(); try { clip.currentTime = 0; } catch (e) {} clip.muted = false; };
-    if (played && played.then) played.then(done).catch(() => { clip.muted = false; });
-    else done();
+  if (ctx) {
+    const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    try { src.start(0); } catch (e) {}
   }
+  loadVoices();
   return ctx;
 }
 function tone(freq, dur, type, gain) {
@@ -2171,6 +2193,7 @@ const VOICE_LINES = {
   '踢高一隻腳呀！': 'kick',
   '三': 'count_3',
   '二': 'count_2',
+  '一': 'count_1',
   '開始': 'count_go',
   '好叻呀，過關喇！': 'pass',
   '全部做完喇，好叻呀！': 'complete',
@@ -2178,21 +2201,31 @@ const VOICE_LINES = {
   '做得好！再穩一穩就更棒！': 'cheer_2',
   '有進步！睇清楚示範再試一次！': 'cheer_1',
 };
-const voiceCache = new Map();
-let voiceAudio = null;
-function preloadVoices() {
-  for (const key of new Set(Object.values(VOICE_LINES))) {
-    const clip = new Audio('audio/' + key + '.mp3');
-    clip.preload = 'auto';
-    voiceCache.set(key, clip);
-  }
+const voiceBuffers = new Map();
+let voiceSource = null;
+let voiceLoad = null;
+function loadVoices() {
+  const ctx = resumeAudio();
+  if (!ctx) return Promise.resolve();
+  if (voiceLoad) return voiceLoad;
+  const keys = [...new Set(Object.values(VOICE_LINES))];
+  voiceLoad = Promise.all(keys.map(async (key) => {
+    if (voiceBuffers.has(key)) return;
+    const res = await fetch('audio/' + key + '.mp3');
+    if (!res.ok) throw new Error(key);
+    const raw = await res.arrayBuffer();
+    const audio = await ctx.decodeAudioData(raw.slice(0));
+    voiceBuffers.set(key, audio);
+  })).catch(() => { voiceLoad = null; });
+  return voiceLoad;
 }
+function preloadVoices() { loadVoices(); }
 function stopVoice() {
-  if (voiceAudio) {
-    voiceAudio.pause();
-    try { voiceAudio.currentTime = 0; } catch (e) {}
+  if (voiceSource) {
+    try { voiceSource.stop(); } catch (e) {}
+    voiceSource.disconnect();
   }
-  voiceAudio = null;
+  voiceSource = null;
   if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 function speakSynthesis(text) {
@@ -2204,25 +2237,31 @@ function speakSynthesis(text) {
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
 }
+function playVoiceBuffer(key) {
+  const ctx = resumeAudio();
+  const buffer = voiceBuffers.get(key);
+  if (!ctx || ctx.state === 'suspended' || !buffer) return false;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(ctx.destination);
+  voiceSource = src;
+  src.onended = () => { if (voiceSource === src) voiceSource = null; };
+  try { src.start(0); return true; } catch (e) { return false; }
+}
 function speak(text) {
   if (sound.muted || !text) return;
   stopVoice();
   sound.lastSpoken = text;
   const key = VOICE_LINES[text];
   if (!key) { speakSynthesis(text); return; }
-  const clip = voiceCache.get(key) || new Audio('audio/' + key + '.mp3');
-  voiceCache.set(key, clip);
-  voiceAudio = clip;
-  let fellBack = false;
-  const fallback = () => {
-    if (fellBack || sound.muted) return;
-    fellBack = true;
-    speakSynthesis(text);
+  const attempt = () => {
+    if (sound.lastSpoken !== text || sound.muted) return;
+    if (!playVoiceBuffer(key)) speakSynthesis(text);
   };
-  clip.addEventListener('error', fallback, { once: true });
-  try { clip.currentTime = 0; } catch (e) {}
-  const played = clip.play();
-  if (played && played.catch) played.catch(fallback);
+  const ctx = resumeAudio();
+  const resumed = ctx && ctx.state === 'suspended' ? ctx.resume().catch(() => {}) : Promise.resolve();
+  if (playVoiceBuffer(key)) return;
+  Promise.resolve(resumed).then(() => loadVoices()).then(attempt).catch(attempt);
 }
 function cueAction() {
   const line = {
