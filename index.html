@@ -353,7 +353,6 @@
       <span class="mode-chip" id="modeChip">關節數字：關</span>
     </div>
     <div class="teacher-row">
-      <button class="btn" id="btnHalf" type="button" aria-pressed="false">全身模式</button>
       <button class="btn" id="btnMute" type="button" aria-pressed="false">聲效：開</button>
     </div>
     <div class="corner-stats" aria-label="狀態">
@@ -1360,21 +1359,90 @@ const nodes = buildWarrior(rig, '');
 const demoNodes = buildWarrior(demoRig, 'demo-');
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
+const DEMO_HOME = {
+  torso: [0, 0],
+  thighF: [68, 84],
+  thighB: [-68, 80],
+};
+const THIGH_F = [29, 107], SHIN_F = [98, 233];
+const THIGH_B = [-6, 120], SHIN_B = [-120, 210];
+function rotPt(x, y, deg) {
+  const r = deg * Math.PI / 180;
+  const c = Math.cos(r), s = Math.sin(r);
+  return [x * c - y * s, x * s + y * c];
+}
+function dirDeg(x, y) { return Math.atan2(y, x) * 180 / Math.PI; }
+function chainFoot(hip, thighVec, shinVec, thighRot, shinRot) {
+  const knee = rotPt(thighVec[0], thighVec[1], thighRot);
+  const foot = rotPt(shinVec[0], shinVec[1], shinRot);
+  return {
+    foot: [hip[0] + knee[0] + foot[0], hip[1] + knee[1] + foot[1]],
+    knee: [hip[0] + knee[0], hip[1] + knee[1]],
+  };
+}
+function standingDemoLegs() {
+  const thighR = 0.68, thighL = -0.53, squat = 0.12;
+  const tFront = 90 - thighR * DEG;
+  const tBack = 90 - thighL * DEG;
+  return {
+    f: { thigh: (tFront - squat * 42) - dirDeg(THIGH_F[0], THIGH_F[1]), shin: (92 + squat * 8) - dirDeg(SHIN_F[0], SHIN_F[1]) },
+    b: { thigh: (tBack + squat * 42) - dirDeg(THIGH_B[0], THIGH_B[1]), shin: (88 - squat * 6) - dirDeg(SHIN_B[0], SHIN_B[1]) },
+  };
+}
+function ikPlanted(hip, foot, thighVec, shinVec, preferKnee) {
+  const L1 = Math.hypot(thighVec[0], thighVec[1]);
+  const L2 = Math.hypot(shinVec[0], shinVec[1]);
+  let dx = foot[0] - hip[0], dy = foot[1] - hip[1];
+  let dist = Math.hypot(dx, dy) || 1;
+  const maxD = (L1 + L2) * 0.995;
+  const minD = Math.abs(L1 - L2) + 2;
+  const reach = Math.max(minD, Math.min(maxD, dist));
+  dx *= reach / dist; dy *= reach / dist; dist = reach;
+  const base = dirDeg(dx, dy);
+  const cosA = (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist);
+  const bend = Math.acos(Math.max(-1, Math.min(1, cosA))) * 180 / Math.PI;
+  let best = null;
+  for (const sign of [1, -1]) {
+    const thighAngle = base + sign * bend;
+    const thighRot = thighAngle - dirDeg(thighVec[0], thighVec[1]);
+    const kneeRel = rotPt(thighVec[0], thighVec[1], thighRot);
+    const knee = [hip[0] + kneeRel[0], hip[1] + kneeRel[1]];
+    const shinRot = dirDeg(foot[0] - knee[0], foot[1] - knee[1]) - dirDeg(shinVec[0], shinVec[1]);
+    const score = Math.hypot(knee[0] - preferKnee[0], knee[1] - preferKnee[1]);
+    if (!best || score < best.score) best = { thighRot, shinRot, score };
+  }
+  return best;
+}
+function placeJoint(node, x, y) {
+  node.style.left = x + 'px';
+  node.style.top = y + 'px';
+}
 function applyDemoPose(pose) {
   applyPose(demoNodes, pose);
+  demoRig.style.marginTop = '0px';
   const squatting = LEVELS[game.level] && LEVELS[game.level].id === 'squat';
   if (!squatting) {
-    demoRig.style.marginTop = '0px';
+    placeJoint(demoNodes.torso, DEMO_HOME.torso[0], DEMO_HOME.torso[1]);
+    placeJoint(demoNodes.thighF, DEMO_HOME.thighF[0], DEMO_HOME.thighF[1]);
+    placeJoint(demoNodes.thighB, DEMO_HOME.thighB[0], DEMO_HOME.thighB[1]);
     return;
   }
-  const squat = Math.max(0, Math.min(1, pose.squat || 0));
-  const tFront = 90 - 0.62 * DEG;
-  const tBack = 90 - (-0.5) * DEG;
-  spin(demoNodes.thighF, tFront - squat * 6 - BASE.thighFront);
-  spin(demoNodes.thighB, tBack + squat * 6 - BASE.thighBack);
-  spin(demoNodes.shinF, (90 + squat * 46) - BASE.shinFront);
-  spin(demoNodes.shinB, (90 - squat * 40) - BASE.shinBack);
-  demoRig.style.marginTop = (squat * 78) + 'px';
+  const depth = Math.max(0, Math.min(1, (pose.squat || 0) - 0.12) / 0.88);
+  const sit = depth * 72;
+  const stand = standingDemoLegs();
+  const frontFoot = chainFoot(DEMO_HOME.thighF, THIGH_F, SHIN_F, stand.f.thigh, stand.f.shin);
+  const backFoot = chainFoot(DEMO_HOME.thighB, THIGH_B, SHIN_B, stand.b.thigh, stand.b.shin);
+  const hipF = [DEMO_HOME.thighF[0], DEMO_HOME.thighF[1] + sit];
+  const hipB = [DEMO_HOME.thighB[0], DEMO_HOME.thighB[1] + sit];
+  const front = ikPlanted(hipF, frontFoot.foot, THIGH_F, SHIN_F, frontFoot.knee);
+  const back = ikPlanted(hipB, backFoot.foot, THIGH_B, SHIN_B, backFoot.knee);
+  placeJoint(demoNodes.torso, DEMO_HOME.torso[0], DEMO_HOME.torso[1] + sit);
+  placeJoint(demoNodes.thighF, hipF[0], hipF[1]);
+  placeJoint(demoNodes.thighB, hipB[0], hipB[1]);
+  spin(demoNodes.thighF, front.thighRot);
+  spin(demoNodes.shinF, front.shinRot);
+  spin(demoNodes.thighB, back.thighRot);
+  spin(demoNodes.shinB, back.shinRot);
 }
 
 function applyPose(n, p) {
@@ -1490,28 +1558,8 @@ const game = {
   level: 0, phase: 'demo', phaseStart: 0, liveStart: 0,
   holdStart: 0, samples: [], best: null, result: null, shownCount: 0,
   baseLegRatio: null, baseHipY: null, baseN: 0, charge: 0, chargeAt: 0,
-  halfBody: false,
 };
-const FOOT_LEVELS = { squat: true, oneleg: true, kick: true };
-function skipsFeet(id) { return !!(game.halfBody && FOOT_LEVELS[id]); }
-function nextPlayable(i) {
-  let n = Math.max(0, i | 0);
-  while (n < LEVELS.length && skipsFeet(LEVELS[n].id)) n += 1;
-  return n;
-}
-function isLastPlayable() {
-  for (let i = LEVELS.length - 1; i >= 0; i--) {
-    if (!skipsFeet(LEVELS[i].id)) return i === game.level;
-  }
-  return true;
-}
-function playableIndex() {
-  let n = 0;
-  for (let i = 0; i <= game.level && i < LEVELS.length; i++) {
-    if (!skipsFeet(LEVELS[i].id)) n += 1;
-  }
-  return n;
-}
+function isLastLevel() { return game.level >= LEVELS.length - 1; }
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 function near(v, target, tol) { return clamp01(1 - Math.abs(v - target) / tol); }
@@ -1828,9 +1876,9 @@ function stepCharge(met, now) {
 function showLevelChrome() {
   const lv = LEVELS[game.level];
   $('poseChip').textContent = (game.phase === 'demo' ? '示範：' : '') + lv.name;
-  $('levelLine').textContent = `第 ${playableIndex()} 關　${lv.name}`;
+  $('levelLine').textContent = `第 ${game.level + 1} 關　${lv.name}`;
   $('levelHint').textContent = lv.hint;
-  const again = game.phase === 'complete' || isLastPlayable();
+  const again = game.phase === 'complete' || isLastLevel();
   setKidLabel('btnNext', again ? '由頭再玩' : '下一關');
 }
 function setKidLabel(id, label) {
@@ -1846,7 +1894,7 @@ function showComplete() {
   game.phase = 'complete';
   $('countOverlay').hidden = true;
   $('poseChip').textContent = '全部完成';
-  $('levelLine').textContent = game.halfBody ? '上半身動作完成喇！' : '五個動作都完成喇！';
+  $('levelLine').textContent = '五個動作都完成喇！';
   $('levelHint').textContent = '由舉劍再練一次。';
   $('encourage').textContent = '全套練成！撳「由頭再玩」再來一次。';
   setKidLabel('btnNext', '由頭再玩');
@@ -1854,8 +1902,8 @@ function showComplete() {
 }
 
 function beginLevel(i) {
-  const n = nextPlayable(i);
-  if (n >= LEVELS.length) { showComplete(); return; }
+  if (i >= LEVELS.length) { showComplete(); return; }
+  const n = Math.max(0, i | 0);
   game.level = n;
   game.phase = 'demo';
   game.phaseStart = performance.now();
@@ -1944,7 +1992,7 @@ function finishRound(source, now, passed) {
   paintScore(score, fluency, seconds, true);
   paintCharge(0, false, false);
   if (ok) {
-    $('encourage').textContent = isLastPlayable()
+    $('encourage').textContent = isLastLevel()
       ? '做到喇！'
       : '做到喇！準備下一個動作。';
     celebrate(stars);
@@ -2047,7 +2095,7 @@ function gameTick(now) {
     }
   } else if (game.phase === 'success') {
     if (now - game.phaseStart >= PASS_SHOW_MS) {
-      if (isLastPlayable()) showComplete();
+      if (isLastLevel()) showComplete();
       else beginLevel(game.level + 1);
     }
   }
@@ -2305,20 +2353,6 @@ function setTeacher(open) {
   document.body.classList.toggle('teacher-open', !!open);
   if (open) layoutCanvases();
 }
-function updateHalfButton() {
-  const b = $('btnHalf');
-  if (!b) return;
-  b.setAttribute('aria-pressed', String(!!game.halfBody));
-  b.textContent = game.halfBody ? '半身模式' : '全身模式';
-}
-function setHalfBody(on) {
-  game.halfBody = !!on;
-  try { sessionStorage.setItem('piying-half-body', game.halfBody ? '1' : '0'); } catch (e) {}
-  updateHalfButton();
-  const current = LEVELS[game.level];
-  if (game.halfBody && current && skipsFeet(current.id)) beginLevel(0);
-  else showLevelChrome();
-}
 function setMuted(on) {
   sound.muted = !!on;
   const b = $('btnMute');
@@ -2337,19 +2371,16 @@ $('btnMode').onclick = () => setMode(state.mode === 'formal' ? 'debug' : 'formal
 $('btnRetry').onclick = () => { unlockAudio(); beginLevel(game.level); };
 $('btnNext').onclick = () => {
   unlockAudio();
-  if (game.phase === 'complete' || isLastPlayable()) beginLevel(0);
+  if (game.phase === 'complete' || isLastLevel()) beginLevel(0);
   else beginLevel(game.level + 1);
 };
 $('btnTeacher').onclick = () => { unlockAudio(); setTeacher(true); };
 $('btnTeacherClose').onclick = () => setTeacher(false);
 $('teacherBackdrop').onclick = () => setTeacher(false);
-$('btnHalf').onclick = () => setHalfBody(!game.halfBody);
 $('btnMute').onclick = () => setMuted(!sound.muted);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTeacher(false); });
 updateMirrorUI(); setCamStatus('off'); setModelStatus('idle'); setMode('formal'); layoutCanvases();
 preloadVoices();
-try { game.halfBody = sessionStorage.getItem('piying-half-body') === '1'; } catch (e) {}
-updateHalfButton();
 $('banner').hidden = true;
 beginLevel(0);
 const initProblem = environmentProblem();
