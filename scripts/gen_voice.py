@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the Cantonese MP3 clips the game speaks.
 
-Voice: zh-HK-HiuGaaiNeural
+Voice: zh-HK-HiuMaanNeural
 Rate: -8% (a little slower than this voice's default, so the lines sound
 warmer and less rushed for K1–K3 children).
 
@@ -21,13 +21,13 @@ import asyncio
 import sys
 from pathlib import Path
 
-VOICE = "zh-HK-HiuGaaiNeural"
+VOICE = "zh-HK-HiuMaanNeural"
 RATE = "-8%"
 
 # Spoken lines after 站立 was removed as a playable level.
 LINES = {
     "raise": "舉高把劍呀！",
-    "swing": "揮低把劍呀！",
+    "swing": "揮揮把劍呀！",
     "squat": "蹲低少少呀！",
     "oneleg": "提起一隻腳呀！",
     "kick": "踢高一隻腳呀！",
