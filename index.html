@@ -23,7 +23,7 @@
   }
   .app {
     height: 100vh; height: 100dvh; min-height: 0; display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     gap: 8px; overflow: hidden;
   }
@@ -51,13 +51,12 @@
   .btn[hidden] { display: none; }
   .btn:focus-visible { outline: 4px solid var(--blue); outline-offset: 2px; }
   .mode-chip { font-weight: 800; color: #2b1a00; background: var(--gold); border-radius: 999px; padding: 8px 12px; }
-  .layout { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(232px, 268px); gap: 8px; align-content: stretch; align-items: stretch; }
+  .layout { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-content: stretch; align-items: stretch; }
   .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
-  .main-fit { min-width: 0; min-height: 0; height: 100%; container-type: size; display: grid; place-items: center; }
-  #puppetStage { width: min(100cqi, calc(100cqb * 16 / 9)); height: auto; justify-self: center; align-self: center; }
-  #demoStage { flex: 0 0 auto; }
+  .main-fit { min-width: 0; min-height: 0; height: 100%; display: grid; }
+  #puppetStage, #demoStage { width: 100%; height: 100%; aspect-ratio: auto; }
   #demoStage .pose-chip {
-    font-size: .72rem; line-height: 1.2; padding: 3px 8px; top: 6px;
+    font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 1.2; padding: 8px 16px; top: 14px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .stage {
@@ -89,7 +88,16 @@
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
   .cam-panel { min-width: 0; display: none; flex-direction: column; gap: 4px; min-height: 0; }
-  body.debug .cam-panel { display: flex; flex: 1 1 auto; min-height: 108px; }
+  body.debug .cam-panel {
+    display: block; position: fixed; left: 0; top: 0; width: 320px; height: 180px;
+    opacity: 0; pointer-events: none; z-index: -1; overflow: hidden;
+  }
+  body.debug.teacher-open .cam-panel {
+    display: flex; opacity: 1; pointer-events: auto; z-index: 35;
+    left: auto; right: max(16px, env(safe-area-inset-right)); top: 96px;
+    width: min(420px, 46vw); height: auto; max-height: 42vh; min-height: 140px;
+    background: rgba(20,12,8,.94); border: 2px solid var(--gold); border-radius: 16px; padding: 8px;
+  }
   body:not(.debug) .cam-panel {
     display: block; position: fixed; left: 0; top: 0; width: 320px; height: 180px;
     opacity: 0; pointer-events: none; z-index: -1; overflow: hidden;
@@ -120,9 +128,9 @@
   .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .3em; background: #777; }
   .dot.on { background: var(--green); } .dot.warn { background: #ffb020; } .dot.err { background: #ff6b57; }
   .pose-chip {
-    position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 3;
-    background: rgba(90, 28, 12, .88); color: #ffe7a3; border: 2px solid #e7b84a;
-    border-radius: 999px; padding: 8px 18px; font-weight: 800; font-size: 1.2rem;
+    position: absolute; left: 50%; top: 28px; transform: translateX(-50%); z-index: 3;
+    background: rgba(90, 28, 12, .92); color: #ffe7a3; border: 3px solid #e7b84a;
+    border-radius: 999px; padding: 10px 22px; font-weight: 900; font-size: clamp(1.4rem, 2.6vw, 2.2rem);
     pointer-events: none; max-width: calc(100% - 28px);
   }
   .count-overlay {
@@ -160,8 +168,12 @@
     background: linear-gradient(180deg, #f0a24a, #d86a22); color: #3a1604; border-radius: 10px;
     padding: 4px 8px; font-weight: 900; text-align: center; font-size: .78rem; min-height: 0; line-height: 1.25;
   }
+  .charge { height: 8px; background: rgba(0,0,0,.28); border-radius: 999px; overflow: hidden; }
+  .charge[hidden] { display: none; }
+  .charge > i { display: block; height: 100%; width: 0%; background: #7dff9a; }
   .score-actions { display: flex; gap: 6px; }
   .score-actions .btn { flex: 1; min-height: 32px; font-size: .82rem; padding: 4px 6px; border-radius: 10px; }
+  .subs, .breakdown, .score-mid, .level-hint, .score-card h2, .score-card .charge { display: none; }
   .subs { text-align: left; color: #f0d7b0; font-size: .68rem; font-weight: 700; line-height: 1.2; }
   .corner-stats {
     position: fixed; left: 10px; bottom: 8px; z-index: 6;
@@ -178,36 +190,88 @@
     .app { gap: 6px; }
   }
   @media (max-width: 1100px) {
-    .app { height: auto; min-height: 100dvh; overflow: visible; }
-    .layout { height: auto; grid-template-columns: minmax(0, 1fr); }
-    .side { height: auto; overflow: visible; }
-    .main-fit { height: auto; }
-    #puppetStage { width: 100%; }
+    .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    #puppetStage, #demoStage { width: 100%; height: 100%; }
   }
+  @media (max-width: 680px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .kid-bar { flex-direction: column; }
+  }
+  .teacher-launch {
+    min-height: 64px; min-width: 64px; padding: 10px 18px; border-radius: 18px;
+    font-size: 1.25rem; background: #3a291d; color: #ffe7a3; border: 3px solid #f2b544;
+  }
+  .kid-bar { display: flex; gap: 12px; }
+  .kid-btn {
+    flex: 1; min-height: 92px; border-width: 4px; border-radius: 24px;
+    font-size: clamp(1.55rem, 3vw, 2.35rem); font-weight: 900; letter-spacing: .02em;
+  }
+  .kid-btn .ico { font-size: 1.35em; line-height: 1; }
+  .kid-btn.play { background: #ffd23a; color: #2a1600; border-color: #fff6c8; }
+  .kid-btn.again { background: #3ecf8e; color: #042014; border-color: #d8ffe9; }
+  .kid-btn.next { background: #4aa8ff; color: #041428; border-color: #d9efff; }
+  .teacher-pop { position: fixed; inset: 0; z-index: 30; }
+  .teacher-pop[hidden] { display: none; }
+  .teacher-backdrop { position: absolute; inset: 0; border: 0; background: rgba(0,0,0,.4); }
+  .teacher-card {
+    position: absolute; top: 12px; right: 12px; width: min(460px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px); overflow: auto;
+    background: #2a1a12; color: var(--text); border: 3px solid #f2b544; border-radius: 20px;
+    padding: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.45);
+  }
+  .teacher-head, .teacher-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .teacher-head { margin-bottom: 10px; font-size: 1.35rem; }
+  .teacher-controls, .teacher-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .teacher-card .corner-stats { position: static; max-width: none; flex-wrap: wrap; pointer-events: none; }
+  .teacher-card .privacy { margin-top: 8px; }
+  .edge-charge {
+    position: absolute; left: 10px; right: 10px; top: 8px; height: 22px; z-index: 4;
+    background: rgba(0,0,0,.55); border: 3px solid #ffe08a; border-radius: 999px; overflow: hidden;
+  }
+  .edge-charge[hidden] { display: none; }
+  .edge-charge > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ffe08a, #7dff9a); }
+  .stage-glow {
+    position: absolute; inset: 0; border-radius: 12px; pointer-events: none; z-index: 2;
+    box-shadow: inset 0 0 0 0 rgba(255,214,90,0);
+  }
+  .stage-glow.on { box-shadow: inset 0 0 0 12px rgba(255,214,90,.95), inset 0 0 48px rgba(255,196,60,.55); }
+  #j-sword img.gold-shine { filter: drop-shadow(0 0 10px #fff1b8) drop-shadow(0 0 22px #f2b544) brightness(1.45); }
+  .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+  .star-pop {
+    position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 18px;
+    pointer-events: none;
+  }
+  .star-pop[hidden] { display: none; }
+  .star-pop span {
+    font-size: clamp(5rem, 12vw, 9rem); color: #ffe08a; text-shadow: 0 8px 0 #8a3a12, 0 0 24px #fff;
+    animation: starpop 1s ease-out both;
+  }
+  @keyframes starpop {
+    0% { transform: scale(.1) rotate(-20deg); opacity: 0; }
+    55% { transform: scale(1.25) rotate(8deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .score-card {
+    position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 4;
+    background: rgba(20,10,6,.45); border: 0; pointer-events: none; padding: 8px 12px;
+  }
+  .score-card .score-top { display: none; }
+  .score-card .stars { text-align: center; font-size: clamp(2rem, 4vw, 3.2rem); }
+  .score-card .encourage { font-size: clamp(1.25rem, 2.4vw, 1.9rem); padding: 10px 12px; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <h1><span class="brand">AI 皮影戲大師</span><span class="sep">｜</span>第三階段：動作評分挑戰</h1>
-    <div class="privacy" role="note">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      <span>私隱：影像只在本機瀏覽器內分析，不會上載、儲存或傳送。</span>
-    </div>
+    <button class="btn teacher-launch" id="btnTeacher" type="button">⚙️ 老師設定</button>
   </header>
-  <div class="toolbar" role="toolbar" aria-label="控制">
-    <button class="btn primary" id="btnStart" type="button">開始鏡頭</button>
-    <button class="btn stop" id="btnStop" type="button" disabled>停止鏡頭</button>
-    <button class="btn" id="btnMirror" type="button" aria-pressed="true">鏡像：開</button>
-    <button class="btn" id="btnSwitch" type="button" hidden>切換鏡頭</button>
-    <button class="btn" id="btnMode" type="button" aria-pressed="true">除錯模式</button>
-    <button class="btn" id="btnRestart" type="button">重新啟動</button>
-    <span class="mode-chip" id="modeChip">而家：正式演出</span>
-  </div>
   <div class="layout">
     <div class="main-fit">
     <section class="stage" id="puppetStage" aria-label="皮影戲台">
       <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
+      <div class="stage-glow" id="stageGlow"></div>
+      <div class="edge-charge" id="edgeCharge" hidden><i id="edgeChargeFill"></i></div>
       <div class="puppet-rig" id="rig"></div>
       <div class="pose-chip" id="poseChip">你嘅武將</div>
       <div class="count-overlay" id="countOverlay" hidden><span id="countNum">3</span></div>
@@ -218,20 +282,14 @@
       <div class="overlay" id="overlayError" hidden>
         <div class="card error"><h2 id="errTitle">發生錯誤</h2><p id="errText"></p><p id="errHint"></p><p><button class="btn primary" id="btnErrRestart" type="button">重新啟動</button></p></div>
       </div>
-    </section>
-    </div>
-    <aside class="side">
-      <section class="stage" id="demoStage" aria-label="示範皮影">
-        <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
-        <div class="puppet-rig" id="demoRig"></div>
-        <div class="pose-chip" id="demoChip">示範：單手舉劍</div>
-      </section>
+      <canvas class="fx-canvas" id="fxCanvas" aria-hidden="true"></canvas>
+      <div class="star-pop" id="starPop" hidden></div>
       <section class="score-card" id="scoreCard" aria-label="挑戰評分">
         <div class="score-top">
           <h2>挑戰評分</h2>
-          <div class="level-line" id="levelLine">第 1 關　舉劍</div>
+          <div class="level-line" id="levelLine">第 1 關　站立</div>
         </div>
-        <p class="level-hint" id="levelHint">舉起握劍嗰隻手，企穩。</p>
+        <p class="level-hint" id="levelHint">企直，雙腳踩實。我哋會記住你嘅身高。</p>
         <div class="score-mid">
           <div class="gauge" aria-hidden="true">
             <svg viewBox="0 0 120 120">
@@ -250,30 +308,64 @@
           <div class="row"><span>流暢度</span><span class="ok" id="statFlu">—</span></div>
           <div class="row"><span>時間</span><span class="ok" id="statTime">—</span></div>
         </div>
+        <div class="charge" id="chargeBar" hidden><i id="chargeFill"></i></div>
         <div class="encourage" id="encourage">睇住示範，跟住武將做。</div>
-        <div class="score-actions">
-          <button class="btn primary" id="btnRetry" type="button">再挑戰</button>
-          <button class="btn" id="btnNext" type="button">下一關</button>
-        </div>
       </section>
-      <div class="cam-panel" id="camPanel" aria-label="除錯畫面">
-        <div class="cam-stage"><div class="layer" id="layer">
-          <video id="video" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
-          <canvas id="skeleton" aria-hidden="true"></canvas>
-        </div></div>
-        <div class="msg error" id="panelError" hidden></div>
-        <div class="joints" id="joints"></div>
-      </div>
+    </section>
+    </div>
+    <aside class="side">
+      <section class="stage" id="demoStage" aria-label="示範皮影">
+        <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
+        <div class="puppet-rig" id="demoRig"></div>
+        <div class="pose-chip" id="demoChip">示範：站立</div>
+      </section>
     </aside>
   </div>
-  <div class="corner-stats" aria-label="狀態">
-    <div class="stat"><div class="k">FPS（每秒分析）</div><div class="v" id="stFps">—</div></div>
-    <div class="stat"><div class="k">人物</div><div class="v" id="stPerson"><span class="dot"></span>—</div></div>
-    <div class="stat"><div class="k">可用關鍵點</div><div class="v" id="stKp">— / 33</div></div>
-    <div class="stat" hidden><div class="k">鏡頭</div><div class="v" id="stCam"><span class="dot"></span>未開啟</div></div>
-    <div class="stat" hidden><div class="v" id="stConf"></div></div>
-    <div class="stat" hidden><div class="v" id="stModel"></div></div>
+  <div class="kid-bar" role="toolbar" aria-label="玩">
+    <button class="btn kid-btn play" id="btnStart" type="button"><span class="ico" aria-hidden="true">▶</span>開始玩</button>
+    <button class="btn kid-btn again" id="btnRetry" type="button"><span class="ico" aria-hidden="true">↺</span>再玩一次</button>
+    <button class="btn kid-btn next" id="btnNext" type="button"><span class="ico" aria-hidden="true">➜</span>下一關</button>
   </div>
+</div>
+<div class="teacher-pop" id="teacherPop" hidden>
+  <button class="teacher-backdrop" id="teacherBackdrop" type="button" aria-label="關閉老師設定"></button>
+  <div class="teacher-card" role="dialog" aria-label="老師設定">
+    <div class="teacher-head">
+      <strong>⚙️ 老師設定</strong>
+      <button class="btn" id="btnTeacherClose" type="button">關閉</button>
+    </div>
+    <div class="teacher-controls" role="toolbar" aria-label="老師控制">
+      <button class="btn stop" id="btnStop" type="button" disabled>停止鏡頭</button>
+      <button class="btn" id="btnMirror" type="button" aria-pressed="true">鏡像：開</button>
+      <button class="btn" id="btnSwitch" type="button" hidden>切換鏡頭</button>
+      <button class="btn" id="btnMode" type="button" aria-pressed="true">除錯模式</button>
+      <button class="btn" id="btnRestart" type="button">重新啟動</button>
+      <span class="mode-chip" id="modeChip">而家：正式演出</span>
+    </div>
+    <div class="teacher-row">
+      <button class="btn" id="btnHalf" type="button" aria-pressed="false">全身模式</button>
+      <button class="btn" id="btnMute" type="button" aria-pressed="false">聲效：開</button>
+    </div>
+    <div class="corner-stats" aria-label="狀態">
+      <div class="stat"><div class="k">FPS（每秒分析）</div><div class="v" id="stFps">—</div></div>
+      <div class="stat"><div class="k">人物</div><div class="v" id="stPerson"><span class="dot"></span>—</div></div>
+      <div class="stat"><div class="k">可用關鍵點</div><div class="v" id="stKp">— / 33</div></div>
+      <div class="stat" hidden><div class="k">鏡頭</div><div class="v" id="stCam"><span class="dot"></span>未開啟</div></div>
+      <div class="stat" hidden><div class="v" id="stConf"></div></div>
+      <div class="stat" hidden><div class="v" id="stModel"></div></div>
+    </div>
+    <div class="privacy" role="note">
+      <span>私隱：影像只在本機瀏覽器內分析，不會上載、儲存或傳送。</span>
+    </div>
+  </div>
+</div>
+<div class="cam-panel" id="camPanel" aria-label="除錯畫面">
+  <div class="cam-stage"><div class="layer" id="layer">
+    <video id="video" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
+    <canvas id="skeleton" aria-hidden="true"></canvas>
+  </div></div>
+  <div class="msg error" id="panelError" hidden></div>
+  <div class="joints" id="joints"></div>
 </div>
 <script nomodule>
   document.getElementById('overlayError').hidden = false;
@@ -454,7 +546,7 @@ const jointEls = {};
   const box = $('joints');
   for (const [id, label] of JOINT_LABELS) {
     const el = document.createElement('div');
-    el.className = 'joint';
+    el.className = 'joint-read';
     el.innerHTML = `<div class="k">${label}</div><div class="v" id="j-${id}">—</div>`;
     box.appendChild(el);
     jointEls[id] = el.querySelector('.v');
@@ -1083,7 +1175,7 @@ function drivePuppet(points, world, now) {
       const interior = Math.acos(clamp((ax * bx + ay * by) / denom, -1, 1));
       const bend = clamp(Math.PI - interior, 0, 2.5);
       const span = ankle.y - hip.y;
-      return { thigh, bend, span, ankleY: ankle.y, conf: Math.min(hip.s || 1, knee.s || 1, ankle.s || 1), hip };
+      return { thigh, knee: bend, span, ankleY: ankle.y, conf: Math.min(hip.s || 1, knee.s || 1, ankle.s || 1), hip };
     };
     const ll = legOf(lh, P(25), P(27));
     const rl = legOf(rh, P(26), P(28));
@@ -1095,10 +1187,12 @@ function drivePuppet(points, world, now) {
       const support = Math.max(...spans);
       const ratio = support / torsoSpan;
       const ratioSquat = clamp((1.45 - ratio) / 0.85, 0, 1);
-      const kneeAvg = ((ll ? ll.bend : 0) + (rl ? rl.bend : 0)) / (ll && rl ? 2 : 1);
+      const kneeAvg = ((ll ? ll.knee : 0) + (rl ? rl.knee : 0)) / (ll && rl ? 2 : 1);
       const kneeSquat = clamp((kneeAvg - 0.45) / 1.3, 0, 1);
       squat = Math.max(ratioSquat, kneeSquat);
+      puppet.legRatio = support / torsoSpan;
     }
+    puppet.hipY = hp.y / vh;
     if (ll && rl) {
       const diff = (rl.ankleY - ll.ankleY) / torsoSpan;
       legs.L.lift = clamp(diff, 0, 1);
@@ -1317,17 +1411,16 @@ function startLoop() {
   state.rafId = requestAnimationFrame(loop);
 }
 const LEVELS = [
-  { id: 'raise', name: '舉劍', hint: '舉起握劍嗰隻手，企穩。', kind: 'hold' },
-  { id: 'swing', name: '揮劍', hint: '劍舉高，揮低，再舉高。', kind: 'motion' },
-  { id: 'squat', name: '蹲下', hint: '雙腳踩實，身體蹲低。', kind: 'hold' },
-  { id: 'stand', name: '站立', hint: '企直，雙腳踩實，手放下。', kind: 'hold' },
-  { id: 'oneleg', name: '單腳站位', hint: '一隻腳企穩，後面嗰隻腳提起。', kind: 'hold' },
-  { id: 'kick', name: '踢腳', hint: '企穩，踢高前面嗰隻腳，再放低。', kind: 'motion' },
+  { id: 'stand', name: '站立', hint: '企直，雙腳踩實。我哋會記住你嘅身高。', kind: 'hold' },
+  { id: 'raise', name: '舉劍', hint: '舉起任何一隻手，企穩。', kind: 'hold' },
+  { id: 'swing', name: '揮劍', hint: '手舉高，揮低，再舉高。', kind: 'motion' },
+  { id: 'squat', name: '蹲下', hint: '比企直嗰陣再蹲低一截。', kind: 'hold' },
+  { id: 'oneleg', name: '單腳站位', hint: '一隻腳企穩，另一隻腳提起少少。', kind: 'hold' },
+  { id: 'kick', name: '踢腳', hint: '提起一隻腳，再放低。', kind: 'motion' },
 ];
 const DEMO_MS = 2800;
 const COUNT_MS = 3000;
-const HOLD_MS = 2500;
-const LIVE_MAX_MS = 15000;
+const HOLD_MS = 1500;
 const PASS_SHOW_MS = 1400;
 const ARC = 2 * Math.PI * 52;
 
@@ -1374,7 +1467,29 @@ function skeleton(o = {}) {
 const game = {
   level: 0, phase: 'demo', phaseStart: 0, liveStart: 0,
   holdStart: 0, samples: [], best: null, result: null, shownCount: 0,
+  baseLegRatio: null, baseHipY: null, baseN: 0, charge: 0, chargeAt: 0,
+  halfBody: false,
 };
+const FOOT_LEVELS = { squat: true, oneleg: true, kick: true };
+function skipsFeet(id) { return !!(game.halfBody && FOOT_LEVELS[id]); }
+function nextPlayable(i) {
+  let n = Math.max(0, i | 0);
+  while (n < LEVELS.length && skipsFeet(LEVELS[n].id)) n += 1;
+  return n;
+}
+function isLastPlayable() {
+  for (let i = LEVELS.length - 1; i >= 0; i--) {
+    if (!skipsFeet(LEVELS[i].id)) return i === game.level;
+  }
+  return true;
+}
+function playableIndex() {
+  let n = 0;
+  for (let i = 0; i <= game.level && i < LEVELS.length; i++) {
+    if (!skipsFeet(LEVELS[i].id)) n += 1;
+  }
+  return n;
+}
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 function near(v, target, tol) { return clamp01(1 - Math.abs(v - target) / tol); }
@@ -1384,7 +1499,7 @@ function atMost(v, max, span) { return clamp01((max - v) / span); }
 function worldElev(world, shoulder, wrist) {
   if (!world || !world[shoulder] || !world[wrist]) return null;
   const dx = world[wrist].x - world[shoulder].x;
-  const dy = world[wrist].y - world[shoulder].y;
+  const dy = world[shoulder].y - world[wrist].y;
   return Math.atan2(Math.abs(dx), -dy);
 }
 
@@ -1481,98 +1596,143 @@ function tickDemo(now) {
   void span;
 }
 
-const HINTS = {
-  elevR: ['握劍嗰隻手再舉高一點', '握劍嗰隻手可以放低少少'],
-  elevL: ['另一隻手再打開一點', '另一隻手可以放低少少'],
-  bendR: ['握劍嗰隻手肘再彎一點', '握劍嗰隻手肘伸直少少'],
-  bendL: ['另一隻手肘再彎一點', '另一隻手肘伸直少少'],
-  torso: ['身軀再前傾少少', '身軀企直少少'],
-  thighL: ['後面嗰隻腳再張開一點', '後面嗰隻腳收返少少'],
-  thighR: ['前面嗰隻腳再張開一點', '前面嗰隻腳收返少少'],
-  kneeL: ['後面嗰隻膝頭再彎一點', '後面嗰隻膝頭伸直少少'],
-  kneeR: ['前面嗰隻膝頭再彎一點', '前面嗰隻膝頭伸直少少'],
-  liftL: ['後面嗰隻腳再提高一點', '後面嗰隻腳可以放低少少'],
-  liftR: ['前面嗰隻腳再提高一點', '前面嗰隻腳可以放低少少'],
-  squat: ['身體再蹲低一點', '身體可以企高少少'],
-};
-const COMPARE = [
-  ['elevL', 1.0, 0.6, 'arms'],
-  ['elevR', 1.5, 0.55, 'arms'],
-  ['bendL', 0.45, 0.75, 'arms'],
-  ['bendR', 0.55, 0.75, 'arms'],
-  ['torso', 0.7, 0.5, 'torso'],
-  ['thighL', 0.45, 0.6, 'legs'],
-  ['thighR', 0.45, 0.6, 'legs'],
-  ['kneeL', 0.4, 0.7, 'legs'],
-  ['kneeR', 0.4, 0.7, 'legs'],
-  ['liftL', 0.8, 0.35, 'legs'],
-  ['liftR', 0.8, 0.35, 'legs'],
-  ['squat', 1.0, 0.35, 'legs'],
-];
-
+function rememberBody() {
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  if (!(ratio > 0.35) || !(hipY > 0.05 && hipY < 0.98)) return;
+  if (game.baseLegRatio == null) {
+    game.baseLegRatio = ratio;
+    game.baseHipY = hipY;
+    game.baseN = 1;
+    return;
+  }
+  game.baseN += 1;
+  if (ratio > game.baseLegRatio) game.baseLegRatio += (ratio - game.baseLegRatio) * 0.25;
+  if (hipY < game.baseHipY) game.baseHipY += (hipY - game.baseHipY) * 0.25;
+}
+function noteExtendedPose() {
+  if (game.baseLegRatio != null) return;
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  if (!(ratio > 0.35) || !(hipY > 0.05 && hipY < 0.98)) return;
+  if (game.peakLegRatio == null || ratio > game.peakLegRatio) {
+    game.peakLegRatio = ratio;
+    game.peakHipY = hipY;
+  }
+}
+function scoreStand(arm, lift, torso) {
+  const feetDown = atMost(lift, 0.12, 0.12);
+  const armsDown = atMost(arm, 2.05, 1.15);
+  const tall = atMost(Math.abs(torso), 0.55, 0.55);
+  const total = (feetDown * 0.5 + armsDown * 0.25 + tall * 0.25) * 100;
+  let hint = '企直，雙腳踩實。';
+  if (feetDown < 0.7) hint = '雙腳放返落地。';
+  else if (tall < 0.55) hint = '身軀企直少少。';
+  else if (armsDown < 0.55) hint = '雙手可以放低少少。';
+  else hint = '好呀，企穩，我記住你嘅身高。';
+  if (total >= 75) rememberBody();
+  return { arms: armsDown * 100, torso: tall * 100, legs: feetDown * 100, total, hint };
+}
+function scoreRaise(arm) {
+  const pts = atLeast(arm, 1.65, 0.6) * 100;
+  const hint = pts >= 75 ? '好呀，手舉高，企穩。' : '任何一隻手再舉高一點。';
+  return { arms: pts, torso: pts, legs: pts, total: pts, hint };
+}
+function scoreSquat() {
+  noteExtendedPose();
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  const baseR = game.baseLegRatio != null ? game.baseLegRatio : game.peakLegRatio;
+  const baseH = game.baseHipY != null ? game.baseHipY : game.peakHipY;
+  if (!(baseR > 0.35) || !(baseH > 0.05) || !(ratio > 0) || !(hipY > 0)) {
+    return { arms: 70, torso: 40, legs: 40, total: 40, hint: '先企直做站立，等我記住你嘅身高。' };
+  }
+  const legDrop = (baseR - ratio) / baseR;
+  const hipLower = hipY > baseH + 0.008;
+  const depth = hipLower ? Math.max(0, legDrop) : 0;
+  const pts = clamp01((depth - 0.05) / 0.20) * 100;
+  const hint = pts >= 75 ? '好呀，蹲低咗，企穩。' : '再蹲低少少，比企直嗰陣低一截。';
+  return {
+    arms: pts,
+    torso: clamp01((hipY - baseH) / (baseH * 0.25)) * 100,
+    legs: clamp01(legDrop / 0.25) * 100,
+    total: pts,
+    hint,
+  };
+}
+function scoreOneLeg(lift) {
+  const pts = atLeast(lift, 0.08, 0.18) * 100;
+  const hint = pts >= 75 ? '好呀，單腳企穩。' : '提起任何一隻腳少少。';
+  return { arms: pts, torso: pts, legs: pts, total: pts, hint };
+}
 function scorePose() {
   const player = playerPose();
   const ang = poseAngles();
   player.elevL = ang.elevL;
   player.elevR = ang.elevR;
-  const target = demo.pose || basePose();
   const id = LEVELS[game.level].id;
-  const boost = {
-    raise: { elevR: 2.2 },
-    squat: { squat: 2.4, kneeL: 1.3, kneeR: 1.3 },
-    stand: { squat: 1.6, elevR: 1.6, liftL: 1.4, liftR: 1.4 },
-    oneleg: { liftL: 2.4 },
-  }[id] || {};
-  let wSum = 0;
-  let acc = 0;
-  const group = { arms: [0, 0], torso: [0, 0], legs: [0, 0] };
-  let worst = null;
-  for (const [key, w0, tol, g] of COMPARE) {
-    const w = w0 * (boost[key] || 1);
-    const sim = near(player[key], target[key], tol);
-    wSum += w;
-    acc += sim * w;
-    group[g][0] += sim * w;
-    group[g][1] += w;
-    const gap = target[key] - player[key];
-    const miss = Math.abs(gap) / tol;
-    if (!worst || miss > worst.miss) worst = { key, gap, miss };
-  }
-  let total = wSum ? (acc / wSum) * 100 : 0;
-  const sub = (g) => group[g][1] ? (group[g][0] / group[g][1]) * 100 : 100;
-  const gate = {
-    raise: (p) => p.elevR >= 2.15,
-    squat: (p) => p.squat >= 0.7 && p.liftL < 0.45 && p.liftR < 0.45,
-    stand: (p) => p.squat <= 0.4 && p.elevR <= 1.85 && p.liftL < 0.4 && p.liftR < 0.4,
-    oneleg: (p) => p.liftL >= 0.55,
-  }[id];
-  if (gate && !gate(player)) total = Math.min(total, 68);
-  let hint = worst && worst.miss > 0.35 && HINTS[worst.key]
-    ? HINTS[worst.key][worst.gap > 0 ? 0 : 1]
-    : '好接近呀，繼續穩住。';
-  return { arms: sub('arms'), torso: sub('torso'), legs: sub('legs'), total, hint };
+  const arm = Math.max(player.elevL, player.elevR);
+  const lift = Math.max(player.liftL, player.liftR);
+  if (id === 'stand') return scoreStand(arm, lift, player.torso);
+  if (id === 'raise') return scoreRaise(arm);
+  if (id === 'squat') return scoreSquat();
+  if (id === 'oneleg') return scoreOneLeg(lift);
+  return { arms: 0, torso: 0, legs: 0, total: 0, hint: '跟住示範做。' };
 }
 
 const motion = { step: 0, t0: 0, last: 0 };
 function resetMotion() { motion.step = 0; motion.t0 = 0; motion.last = 0; }
+const higherArm = (p) => Math.max(p.elevL, p.elevR);
+const higherFoot = (p) => Math.max(p.liftL, p.liftR);
 const MOTIONS = {
   swing: [
-    { ok: (p) => p.elevR >= 2.2, partial: (p) => atLeast(p.elevR, 1.25, 1.2), hint: '握劍嗰隻手再舉高一點' },
-    { ok: (p) => p.elevR <= 1.4, partial: (p) => atMost(p.elevR, 2.45, 1.15), hint: '劍要揮低落去' },
-    { ok: (p) => p.elevR >= 2.15, partial: (p) => atLeast(p.elevR, 1.2, 1.15), hint: '揮完再舉高' },
+    { ok: (p) => higherArm(p) >= 2.05, partial: (p) => atLeast(higherArm(p), 1.35, 0.85), hint: '任何一隻手再舉高一點' },
+    { ok: (p) => higherArm(p) <= 1.55, partial: (p) => atMost(higherArm(p), 2.45, 1.05), hint: '手要揮低落去' },
+    { ok: (p) => higherArm(p) >= 2.0, partial: (p) => atLeast(higherArm(p), 1.3, 0.85), hint: '揮完再舉高' },
   ],
   kick: [
-    { ok: (p) => p.liftR < 0.3 && p.liftL < 0.4 && p.squat < 0.45, partial: (p) => atMost(Math.max(p.liftR, p.squat), 0.95, 0.75), hint: '先企穩，再踢出前面嗰隻腳' },
-    { ok: (p) => p.liftR >= 0.55, partial: (p) => atLeast(p.liftR, 0.02, 0.6), hint: '前面嗰隻腳再踢高一點' },
-    { ok: (p) => p.liftR < 0.3 && p.squat < 0.55, partial: (p) => atMost(p.liftR, 0.95, 0.75), hint: '踢完隻腳放返落去' },
+    { ok: (p) => higherFoot(p) < 0.16, partial: (p) => atMost(higherFoot(p), 0.4, 0.35), hint: '先企穩，再提起一隻腳' },
+    { ok: (p) => higherFoot(p) >= 0.24, partial: (p) => atLeast(higherFoot(p), 0.02, 0.22), hint: '任何一隻腳再提高少少' },
+    { ok: (p) => higherFoot(p) < 0.16, partial: (p) => atMost(higherFoot(p), 0.4, 0.35), hint: '踢完隻腳放返落去' },
   ],
 };
-function scoreMotion(player, now) {
-  const phases = MOTIONS[LEVELS[game.level].id];
-  if (motion.step >= phases.length) {
-    return { arms: 94, torso: 90, legs: 94, total: 94, hint: '好呀，動作做完喇！', motionDone: true };
+function finishedMotionScore(id) {
+  const values = game.samples.map((s) => id === 'kick' ? s.liftR : s.elevR).filter((v) => typeof v === 'number');
+  let amplitude = 0;
+  if (values.length) {
+    if (id === 'kick') amplitude = clamp01(Math.max(...values) / 0.30) * 100;
+    else amplitude = clamp01((Math.max(...values) - Math.min(...values)) / 0.72) * 100;
   }
-  if (motion.t0 && now - motion.t0 > 5000) resetMotion();
+  let smoothness = values.length >= 4 ? 100 : 85;
+  if (values.length >= 4) {
+    let jerk = 0;
+    let prev = values[1] - values[0];
+    for (let i = 2; i < values.length; i++) {
+      const step = values[i] - values[i - 1];
+      jerk += Math.abs(step - prev);
+      prev = step;
+    }
+    const meanJerk = jerk / (values.length - 2);
+    smoothness = Math.max(0, Math.min(100, 100 - meanJerk * 400));
+  }
+  const total = amplitude * 0.72 + smoothness * 0.28;
+  const arms = id === 'kick' ? smoothness : amplitude;
+  const legs = id === 'kick' ? amplitude : smoothness;
+  return {
+    arms, torso: smoothness, legs, total,
+    hint: '好呀，動作做完喇！',
+    motionDone: true,
+    fluency: smoothness,
+  };
+}
+function scoreMotion(player, now) {
+  const id = LEVELS[game.level].id;
+  const phases = MOTIONS[id];
+  if (motion.step >= phases.length) return finishedMotionScore(id);
+  if (motion.t0 && now - motion.t0 > 5000) {
+    resetMotion();
+    game.samples = [];
+  }
   const phase = phases[motion.step];
   const armed = !motion.last || now - motion.last >= 140;
   if (armed && phase.ok(player)) {
@@ -1580,22 +1740,35 @@ function scoreMotion(player, now) {
     motion.last = now;
     motion.step += 1;
   }
-  if (motion.step >= phases.length) {
-    return { arms: 94, torso: 90, legs: 94, total: 94, hint: '好呀，動作做完喇！', motionDone: true };
+  const done = motion.step >= phases.length;
+  let arms = 0;
+  let legs = 0;
+  let total = 0;
+  let hint = '';
+  if (!done) {
+    const next = phases[motion.step];
+    const partial = next.partial(player);
+    total = Math.min(74, (motion.step + partial * 0.85) / phases.length * 100);
+    arms = id === 'swing' ? Math.max(total, partial * 100) : 80;
+    legs = id === 'kick' ? Math.max(total, partial * 100) : 80;
+    hint = next.hint;
   }
-  const next = phases[motion.step];
-  const partial = next.partial(player);
-  const total = Math.min(74, (motion.step + partial * 0.85) / phases.length * 100);
-  const arms = LEVELS[game.level].id === 'swing' ? Math.max(total, partial * 100) : 80;
-  const legs = LEVELS[game.level].id === 'kick' ? Math.max(total, partial * 100) : 80;
-  return { arms, torso: 90, legs, total, hint: next.hint, motionDone: false };
+  game.samples.push({
+    arms, torso: done ? 0 : 90, legs, total,
+    elevR: Math.max(player.elevL, player.elevR),
+    liftR: Math.max(player.liftL, player.liftR),
+  });
+  if (done) return finishedMotionScore(id);
+  return { arms, torso: 90, legs, total, hint, motionDone: false };
 }
 
-function starsFor(score) {
-  if (score >= 90) return 3;
-  if (score >= 75) return 2;
-  if (score >= 60) return 1;
-  return 0;
+function starsFor(score, floor) {
+  let stars = 0;
+  if (score >= 90) stars = 3;
+  else if (score >= 75) stars = 2;
+  else if (score >= 60) stars = 1;
+  if (floor) stars = Math.max(1, stars);
+  return stars;
 }
 function cheer(stars) {
   if (stars >= 3) return '表現出色！繼續挑戰更高分！';
@@ -1609,7 +1782,7 @@ function paintScore(s, fluency, seconds, settled) {
   $('scoreValue').textContent = total == null ? '—' : String(total);
   const offset = total == null ? ARC : ARC * (1 - Math.max(0, Math.min(100, total)) / 100);
   $('scoreArc').style.strokeDashoffset = String(offset);
-  const stars = total == null ? 0 : starsFor(total);
+  const stars = total == null ? 0 : starsFor(total, settled);
   $('stars').textContent = '★★★'.slice(0, stars) + '☆☆☆'.slice(stars);
   $('statAcc').textContent = total == null ? '—' : total + '%';
   $('statFlu').textContent = fluency == null ? '—' : Math.round(fluency) + '%';
@@ -1617,28 +1790,68 @@ function paintScore(s, fluency, seconds, settled) {
   if (s) $('subs').textContent = `手臂 ${Math.round(s.arms)}　身軀 ${Math.round(s.torso)}　雙腳 ${Math.round(s.legs)}`;
   if (settled) $('encourage').textContent = cheer(stars);
 }
+function paintCharge(amount, show, met) {
+  const pct = Math.round(Math.max(0, Math.min(1, amount || 0)) * 100) + '%';
+  const bar = $('chargeBar');
+  if (bar) {
+    bar.hidden = !show;
+    const fill = $('chargeFill');
+    if (fill) fill.style.width = pct;
+  }
+  const edge = $('edgeCharge');
+  if (edge) {
+    edge.hidden = !show;
+    const fill = $('edgeChargeFill');
+    if (fill) fill.style.width = pct;
+  }
+  const glow = $('stageGlow');
+  if (glow) glow.classList.toggle('on', !!met);
+  const sword = document.querySelector('#j-sword img');
+  if (sword) sword.classList.toggle('gold-shine', !!met);
+  if (show && met) chargeCue(amount);
+}
+function stepCharge(met, now) {
+  const dt = Math.min(0.05, game.chargeAt ? (now - game.chargeAt) / 1000 : 0.016);
+  game.chargeAt = now;
+  const fillPerS = 1000 / HOLD_MS;
+  const decayPerS = fillPerS / 3;
+  if (met) game.charge = Math.min(1, game.charge + dt * fillPerS);
+  else game.charge = Math.max(0, game.charge - dt * decayPerS);
+  return game.charge;
+}
 
 function showLevelChrome() {
   const lv = LEVELS[game.level];
   $('poseChip').textContent = (game.phase === 'demo' ? '示範：' : '') + lv.name;
-  $('levelLine').textContent = `第 ${game.level + 1} 關　${lv.name}`;
+  $('levelLine').textContent = `第 ${playableIndex()} 關　${lv.name}`;
   $('levelHint').textContent = lv.hint;
-  $('btnNext').textContent = (game.phase === 'complete' || game.level >= LEVELS.length - 1) ? '由頭再玩' : '下一關';
+  const again = game.phase === 'complete' || isLastPlayable();
+  setKidLabel('btnNext', again ? '由頭再玩' : '下一關');
+}
+function setKidLabel(id, label) {
+  const btn = $(id);
+  if (!btn) return;
+  const ico = btn.querySelector('.ico');
+  if (!ico) { btn.textContent = label; return; }
+  while (btn.lastChild && btn.lastChild !== ico) btn.removeChild(btn.lastChild);
+  btn.appendChild(document.createTextNode(label));
 }
 
 function showComplete() {
   game.phase = 'complete';
   $('countOverlay').hidden = true;
   $('poseChip').textContent = '全部完成';
-  $('levelLine').textContent = '六個動作都完成喇！';
-  $('levelHint').textContent = '由舉劍再練一次。';
+  $('levelLine').textContent = game.halfBody ? '上半身動作完成喇！' : '六個動作都完成喇！';
+  $('levelHint').textContent = '由站立再練一次。';
   $('encourage').textContent = '全套練成！撳「由頭再玩」再來一次。';
-  $('btnNext').textContent = '由頭再玩';
+  setKidLabel('btnNext', '由頭再玩');
+  speak('全部做完喇，好叻呀！');
 }
 
 function beginLevel(i) {
-  if (i >= LEVELS.length) { showComplete(); return; }
-  game.level = Math.max(0, i);
+  const n = nextPlayable(i);
+  if (n >= LEVELS.length) { showComplete(); return; }
+  game.level = n;
   game.phase = 'demo';
   game.phaseStart = performance.now();
   game.holdStart = 0;
@@ -1649,6 +1862,16 @@ function beginLevel(i) {
   game.smooth = null;
   game.live = null;
   game.hintShown = '';
+  game.clockNow = performance.now();
+  game.charge = 0;
+  game.chargeAt = 0;
+  if (LEVELS[game.level].id === 'stand') {
+    game.baseLegRatio = null;
+    game.baseHipY = null;
+    game.baseN = 0;
+    game.peakLegRatio = null;
+    game.peakHipY = null;
+  }
   demo.level = -1;
   demo.hold = '';
   resetMotion();
@@ -1656,6 +1879,9 @@ function beginLevel(i) {
   showLevelChrome();
   $('encourage').textContent = '睇住示範，跟住武將做。';
   paintScore(null, null, null, false);
+  paintCharge(0, false, false);
+  const pop = $('starPop');
+  if (pop) { pop.hidden = true; pop.innerHTML = ''; }
 }
 
 function jumpToLive(i) {
@@ -1670,6 +1896,9 @@ function jumpToLive(i) {
   game.smooth = null;
   game.live = null;
   game.hintShown = '';
+  game.clockNow = performance.now();
+  game.charge = 0;
+  game.chargeAt = 0;
   demo.hold = '';
   demo.level = game.level;
   resetMotion();
@@ -1678,6 +1907,7 @@ function jumpToLive(i) {
   $('encourage').textContent = LEVELS[game.level].kind === 'motion'
     ? '跟住示範做完個動作。'
     : '開始啦！擺定個動作，穩住幾秒。';
+  cueAction();
 }
 
 function fluencyOf(samples) {
@@ -1695,23 +1925,51 @@ function finishRound(source, now, passed) {
   }), { total: 0, arms: 0, torso: 0, legs: 0 });
   const n = samples.length || 1;
   const score = { total: mean.total / n, arms: mean.arms / n, torso: mean.torso / n, legs: mean.legs / n };
-  const fluency = fluencyOf(samples);
+  const fluency = samples.length === 1 && typeof samples[0].fluency === 'number'
+    ? samples[0].fluency
+    : fluencyOf(samples);
   const seconds = (now - game.liveStart) / 1000;
   const ok = !!passed && score.total >= 75;
-  game.result = { score, fluency, seconds, stars: starsFor(score.total), passed: ok };
+  const stars = starsFor(score.total, true);
+  game.result = { score, fluency, seconds, stars, passed: ok };
   game.phase = ok ? 'success' : 'result';
   game.phaseStart = now;
   $('countOverlay').hidden = true;
   showLevelChrome();
   paintScore(score, fluency, seconds, true);
+  paintCharge(0, false, false);
   if (ok) {
-    $('encourage').textContent = game.level >= LEVELS.length - 1
+    $('encourage').textContent = isLastPlayable()
       ? '做到喇！'
       : '做到喇！準備下一個動作。';
+    celebrate(stars);
   }
 }
 
+function stallGameClock(now) {
+  const prev = game.clockNow;
+  game.clockNow = now;
+  if (prev == null) return;
+  const gap = now - prev;
+  if (!(gap > 0)) return;
+  if (game.phase === 'demo' || game.phase === 'countdown' || game.phase === 'live') game.phaseStart += gap;
+  if (game.liveStart) game.liveStart += gap;
+  if (game.holdStart) game.holdStart += gap;
+  if (motion.t0) motion.t0 += gap;
+  if (motion.last) motion.last += gap;
+  if (game.hintSince) game.hintSince += gap;
+}
 function gameTick(now) {
+  if (state.camStatus !== 'on' && !state.useInject) {
+    stallGameClock(now);
+    return;
+  }
+  if (!state.personDetected) {
+    tickDemo(now);
+    stallGameClock(now);
+    return;
+  }
+  game.clockNow = now;
   tickDemo(now);
   if (game.phase === 'demo') {
     if (now - game.phaseStart >= DEMO_MS) {
@@ -1727,6 +1985,7 @@ function gameTick(now) {
     if (n !== game.shownCount) {
       game.shownCount = n;
       $('countNum').textContent = String(n);
+      beep(n);
     }
     $('countOverlay').hidden = false;
     if (left <= 0) {
@@ -1735,12 +1994,15 @@ function gameTick(now) {
       game.holdStart = 0;
       game.samples = [];
       game.best = null;
+      game.charge = 0;
+      game.chargeAt = now;
       $('countOverlay').hidden = true;
       showLevelChrome();
       resetMotion();
       $('encourage').textContent = LEVELS[game.level].kind === 'motion'
         ? '跟住示範做完個動作。'
         : '開始啦！擺定個動作，穩住幾秒。';
+      cueAction();
     }
   } else if (game.phase === 'live') {
     const motionLevel = LEVELS[game.level].kind === 'motion';
@@ -1756,25 +2018,24 @@ function gameTick(now) {
     game.live = s;
     paintScore(s, null, (now - game.liveStart) / 1000, false);
     if (motionLevel) {
-      if (raw.motionDone && raw.total >= 75) finishRound([raw], now, true);
+      paintCharge(0, false, raw.total >= 75 || motion.step > 0);
+      if (raw.motionDone) finishRound([raw], now, true);
       else if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
-    } else if (s.total >= 75) {
-      if (!game.holdStart) game.holdStart = now;
-      game.samples.push(s);
-      const held = (now - game.holdStart) / 1000;
-      $('encourage').textContent = `穩住！再保持 ${Math.max(0, (HOLD_MS / 1000 - held)).toFixed(1)} 秒。`;
-      if (now - game.holdStart >= HOLD_MS) finishRound(game.samples, now, true);
     } else {
-      if (s.total < 68) {
-        game.holdStart = 0;
-        game.samples = [];
+      const met = raw.total >= 75;
+      const charge = stepCharge(met, now);
+      if (met) game.samples.push(raw);
+      paintCharge(charge, true, met);
+      if (charge >= 1) finishRound(game.samples.length ? game.samples : [raw], now, true);
+      else if (now - game.liveStart > 400) {
+        $('encourage').textContent = met
+          ? `企穩，能量條 ${Math.round(charge * 100)}%。`
+          : (charge > 0.04 ? '差少少，能量條慢慢退。' : (game.hintShown || raw.hint));
       }
-      if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
     }
-    if (game.phase === 'live' && now - game.liveStart >= LIVE_MAX_MS) finishRound(game.best ? [game.best] : [], now, false);
   } else if (game.phase === 'success') {
     if (now - game.phaseStart >= PASS_SHOW_MS) {
-      if (game.level >= LEVELS.length - 1) showComplete();
+      if (isLastPlayable()) showComplete();
       else beginLevel(game.level + 1);
     }
   }
@@ -1820,18 +2081,193 @@ function loop() {
   gameTick(now);
 }
 
-$('btnStart').onclick = () => startCamera();
+const sound = { muted: false, ctx: null, lastCharge: 0, lastSpoken: '' };
+function unlockAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sound.ctx) sound.ctx = new Ctx();
+    if (sound.ctx.state === 'suspended') sound.ctx.resume();
+    return sound.ctx;
+  } catch (e) { return null; }
+}
+function tone(freq, dur, type, gain) {
+  if (sound.muted) return;
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain || 0.12, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+  osc.connect(g); g.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + dur + 0.02);
+}
+function beep(n) {
+  tone(n <= 1 ? 1040 : n === 2 ? 880 : 660, 0.14, 'sine', 0.16);
+}
+function chargeCue(amount) {
+  const now = performance.now();
+  if (now - sound.lastCharge < 280) return;
+  sound.lastCharge = now;
+  tone(420 + (amount || 0) * 700, 0.07, 'triangle', 0.05);
+}
+function ding() {
+  tone(523, 0.12, 'sine', 0.18);
+  setTimeout(() => tone(784, 0.2, 'sine', 0.16), 110);
+}
+function applause() {
+  if (sound.muted) return;
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  const dur = 0.75;
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const env = Math.sin(Math.PI * i / data.length);
+    data[i] = (Math.random() * 2 - 1) * env;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 1800;
+  const g = ctx.createGain();
+  g.gain.value = 0.22;
+  src.connect(filter); filter.connect(g); g.connect(ctx.destination);
+  src.start();
+}
+function speak(text) {
+  if (sound.muted || !text || !window.speechSynthesis) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-HK';
+    u.rate = 1.05;
+    u.pitch = 1.15;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    sound.lastSpoken = text;
+  } catch (e) {}
+}
+function cueAction() {
+  const line = {
+    stand: '企直呀！',
+    raise: '舉高把劍呀！',
+    swing: '揮低把劍呀！',
+    squat: '蹲低少少呀！',
+    oneleg: '提起一隻腳呀！',
+    kick: '踢高一隻腳呀！',
+  }[LEVELS[game.level].id];
+  speak(line);
+}
+function popStars(n) {
+  const box = $('starPop');
+  if (!box) return;
+  box.hidden = false;
+  box.innerHTML = '';
+  const count = Math.max(1, n || 1);
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('span');
+    s.textContent = '★';
+    s.style.animationDelay = (i * 0.12) + 's';
+    box.appendChild(s);
+  }
+  clearTimeout(popStars.timer);
+  popStars.timer = setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 1700);
+}
+function launchConfetti() {
+  const canvas = $('fxCanvas');
+  const stage = $('puppetStage');
+  if (!canvas || !stage) return;
+  const w = canvas.width = stage.clientWidth || 640;
+  const h = canvas.height = stage.clientHeight || 360;
+  const ctx = canvas.getContext('2d');
+  const colors = ['#ffe08a', '#f2b544', '#ff6b4a', '#7dff9a', '#ffffff'];
+  const bits = Array.from({ length: 96 }, () => ({
+    x: w * 0.5 + (Math.random() - 0.5) * w * 0.4,
+    y: h * 0.38,
+    vx: (Math.random() - 0.5) * 10,
+    vy: -Math.random() * 8 - 3,
+    g: 0.16 + Math.random() * 0.08,
+    s: 7 + Math.random() * 9,
+    c: colors[Math.floor(Math.random() * colors.length)],
+    life: 70 + Math.random() * 36,
+  }));
+  cancelAnimationFrame(launchConfetti.raf);
+  let frame = 0;
+  const tick = () => {
+    ctx.clearRect(0, 0, w, h);
+    let alive = false;
+    for (const b of bits) {
+      b.life -= 1;
+      if (b.life <= 0) continue;
+      alive = true;
+      b.vy += b.g;
+      b.x += b.vx;
+      b.y += b.vy;
+      ctx.globalAlpha = Math.max(0, b.life / 90);
+      ctx.fillStyle = b.c;
+      ctx.fillRect(b.x, b.y, b.s, b.s * 0.62);
+    }
+    ctx.globalAlpha = 1;
+    frame += 1;
+    if (alive && frame < 190) launchConfetti.raf = requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, w, h);
+  };
+  tick();
+}
+function celebrate(stars) {
+  speak('好叻呀，過關喇！');
+  ding();
+  applause();
+  popStars(stars);
+  launchConfetti();
+  const sword = document.querySelector('#j-sword img');
+  if (sword) sword.classList.add('gold-shine');
+}
+function setTeacher(open) {
+  const pop = $('teacherPop');
+  pop.hidden = !open;
+  document.body.classList.toggle('teacher-open', !!open);
+  if (open) layoutCanvases();
+}
+function setHalfBody(on) {
+  game.halfBody = !!on;
+  const b = $('btnHalf');
+  b.setAttribute('aria-pressed', String(game.halfBody));
+  b.textContent = game.halfBody ? '半身模式' : '全身模式';
+  if (game.halfBody && LEVELS[game.level] && skipsFeet(LEVELS[game.level].id)) beginLevel(game.level);
+  else showLevelChrome();
+}
+function setMuted(on) {
+  sound.muted = !!on;
+  const b = $('btnMute');
+  b.setAttribute('aria-pressed', String(sound.muted));
+  b.textContent = sound.muted ? '聲效：關' : '聲效：開';
+  if (sound.muted && window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+$('btnStart').onclick = () => { unlockAudio(); startCamera(); };
 $('btnStop').onclick = () => stopCamera(false);
 $('btnMirror').onclick = () => { state.mirror = !state.mirror; state.mirrorTouched = true; updateMirrorUI(); };
 $('btnSwitch').onclick = () => switchCamera();
 $('btnRestart').onclick = () => restartAll();
 $('btnErrRestart').onclick = () => restartAll();
 $('btnMode').onclick = () => setMode(state.mode === 'formal' ? 'debug' : 'formal');
-$('btnRetry').onclick = () => beginLevel(game.level);
+$('btnRetry').onclick = () => { unlockAudio(); beginLevel(game.level); };
 $('btnNext').onclick = () => {
-  if (game.phase === 'complete' || game.level >= LEVELS.length - 1) beginLevel(0);
+  unlockAudio();
+  if (game.phase === 'complete' || isLastPlayable()) beginLevel(0);
   else beginLevel(game.level + 1);
 };
+$('btnTeacher').onclick = () => { unlockAudio(); setTeacher(true); };
+$('btnTeacherClose').onclick = () => setTeacher(false);
+$('teacherBackdrop').onclick = () => setTeacher(false);
+$('btnHalf').onclick = () => setHalfBody(!game.halfBody);
+$('btnMute').onclick = () => setMuted(!sound.muted);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTeacher(false); });
 updateMirrorUI(); setCamStatus('off'); setModelStatus('idle'); setMode('formal'); layoutCanvases();
 $('banner').hidden = true;
 beginLevel(0);
@@ -1877,6 +2313,11 @@ window.__puppet = {
         hint: game.hintShown || null,
         demoClip: demo.clip,
         demoPose: { elevR: demo.pose.elevR, elevL: demo.pose.elevL, squat: demo.pose.squat, liftL: demo.pose.liftL },
+        baseLegRatio: game.baseLegRatio,
+        baseHipY: game.baseHipY,
+        legRatio: puppet.legRatio || null,
+        hipY: puppet.hipY || null,
+        charge: game.charge,
         offsetX: clamp(puppet.sway, -0.1, 0.1),
         offsetY: clamp(puppet.stageY, -0.05, 0.05),
       },
