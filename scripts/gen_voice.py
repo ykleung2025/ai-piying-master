@@ -33,6 +33,7 @@ LINES = {
     "kick": "踢高一隻腳呀！",
     "count_3": "三",
     "count_2": "二",
+    "count_1": "一",
     "count_go": "開始",
     "pass": "好叻呀，過關喇！",
     "complete": "全部做完喇，好叻呀！",
