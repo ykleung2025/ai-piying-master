@@ -160,6 +160,9 @@
     background: linear-gradient(180deg, #f0a24a, #d86a22); color: #3a1604; border-radius: 10px;
     padding: 4px 8px; font-weight: 900; text-align: center; font-size: .78rem; min-height: 0; line-height: 1.25;
   }
+  .charge { height: 8px; background: rgba(0,0,0,.28); border-radius: 999px; overflow: hidden; }
+  .charge[hidden] { display: none; }
+  .charge > i { display: block; height: 100%; width: 0%; background: #7dff9a; }
   .score-actions { display: flex; gap: 6px; }
   .score-actions .btn { flex: 1; min-height: 32px; font-size: .82rem; padding: 4px 6px; border-radius: 10px; }
   .subs { text-align: left; color: #f0d7b0; font-size: .68rem; font-weight: 700; line-height: 1.2; }
@@ -224,14 +227,14 @@
       <section class="stage" id="demoStage" aria-label="示範皮影">
         <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
         <div class="puppet-rig" id="demoRig"></div>
-        <div class="pose-chip" id="demoChip">示範：單手舉劍</div>
+        <div class="pose-chip" id="demoChip">示範：站立</div>
       </section>
       <section class="score-card" id="scoreCard" aria-label="挑戰評分">
         <div class="score-top">
           <h2>挑戰評分</h2>
-          <div class="level-line" id="levelLine">第 1 關　舉劍</div>
+          <div class="level-line" id="levelLine">第 1 關　站立</div>
         </div>
-        <p class="level-hint" id="levelHint">舉起握劍嗰隻手，企穩。</p>
+        <p class="level-hint" id="levelHint">企直，雙腳踩實。我哋會記住你嘅身高。</p>
         <div class="score-mid">
           <div class="gauge" aria-hidden="true">
             <svg viewBox="0 0 120 120">
@@ -250,6 +253,7 @@
           <div class="row"><span>流暢度</span><span class="ok" id="statFlu">—</span></div>
           <div class="row"><span>時間</span><span class="ok" id="statTime">—</span></div>
         </div>
+        <div class="charge" id="chargeBar" hidden><i id="chargeFill"></i></div>
         <div class="encourage" id="encourage">睇住示範，跟住武將做。</div>
         <div class="score-actions">
           <button class="btn primary" id="btnRetry" type="button">再挑戰</button>
@@ -1098,7 +1102,9 @@ function drivePuppet(points, world, now) {
       const kneeAvg = ((ll ? ll.knee : 0) + (rl ? rl.knee : 0)) / (ll && rl ? 2 : 1);
       const kneeSquat = clamp((kneeAvg - 0.45) / 1.3, 0, 1);
       squat = Math.max(ratioSquat, kneeSquat);
+      puppet.legRatio = support / torsoSpan;
     }
+    puppet.hipY = hp.y / vh;
     if (ll && rl) {
       const diff = (rl.ankleY - ll.ankleY) / torsoSpan;
       legs.L.lift = clamp(diff, 0, 1);
@@ -1317,17 +1323,16 @@ function startLoop() {
   state.rafId = requestAnimationFrame(loop);
 }
 const LEVELS = [
-  { id: 'raise', name: '舉劍', hint: '舉起握劍嗰隻手，企穩。', kind: 'hold' },
-  { id: 'swing', name: '揮劍', hint: '劍舉高，揮低，再舉高。', kind: 'motion' },
-  { id: 'squat', name: '蹲下', hint: '雙腳踩實，身體蹲低。', kind: 'hold' },
-  { id: 'stand', name: '站立', hint: '企直，雙腳踩實，手放下。', kind: 'hold' },
-  { id: 'oneleg', name: '單腳站位', hint: '一隻腳企穩，後面嗰隻腳提起。', kind: 'hold' },
-  { id: 'kick', name: '踢腳', hint: '企穩，踢高前面嗰隻腳，再放低。', kind: 'motion' },
+  { id: 'stand', name: '站立', hint: '企直，雙腳踩實。我哋會記住你嘅身高。', kind: 'hold' },
+  { id: 'raise', name: '舉劍', hint: '舉起任何一隻手，企穩。', kind: 'hold' },
+  { id: 'swing', name: '揮劍', hint: '手舉高，揮低，再舉高。', kind: 'motion' },
+  { id: 'squat', name: '蹲下', hint: '比企直嗰陣再蹲低一截。', kind: 'hold' },
+  { id: 'oneleg', name: '單腳站位', hint: '一隻腳企穩，另一隻腳提起少少。', kind: 'hold' },
+  { id: 'kick', name: '踢腳', hint: '提起一隻腳，再放低。', kind: 'motion' },
 ];
 const DEMO_MS = 2800;
 const COUNT_MS = 3000;
-const HOLD_MS = 2500;
-const LIVE_MAX_MS = 15000;
+const HOLD_MS = 1500;
 const PASS_SHOW_MS = 1400;
 const ARC = 2 * Math.PI * 52;
 
@@ -1374,6 +1379,7 @@ function skeleton(o = {}) {
 const game = {
   level: 0, phase: 'demo', phaseStart: 0, liveStart: 0,
   holdStart: 0, samples: [], best: null, result: null, shownCount: 0,
+  baseLegRatio: null, baseHipY: null, baseN: 0, charge: 0, chargeAt: 0,
 };
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -1481,98 +1487,112 @@ function tickDemo(now) {
   void span;
 }
 
-const HINTS = {
-  elevR: ['握劍嗰隻手再舉高一點', '握劍嗰隻手可以放低少少'],
-  elevL: ['另一隻手再打開一點', '另一隻手可以放低少少'],
-  bendR: ['握劍嗰隻手肘再彎一點', '握劍嗰隻手肘伸直少少'],
-  bendL: ['另一隻手肘再彎一點', '另一隻手肘伸直少少'],
-  torso: ['身軀再前傾少少', '身軀企直少少'],
-  thighL: ['後面嗰隻腳再張開一點', '後面嗰隻腳收返少少'],
-  thighR: ['前面嗰隻腳再張開一點', '前面嗰隻腳收返少少'],
-  kneeL: ['後面嗰隻膝頭再彎一點', '後面嗰隻膝頭伸直少少'],
-  kneeR: ['前面嗰隻膝頭再彎一點', '前面嗰隻膝頭伸直少少'],
-  liftL: ['後面嗰隻腳再提高一點', '後面嗰隻腳可以放低少少'],
-  liftR: ['前面嗰隻腳再提高一點', '前面嗰隻腳可以放低少少'],
-  squat: ['身體再蹲低一點', '身體可以企高少少'],
-};
-const COMPARE = [
-  ['elevL', 1.0, 0.6, 'arms'],
-  ['elevR', 1.5, 0.55, 'arms'],
-  ['bendL', 0.45, 0.75, 'arms'],
-  ['bendR', 0.55, 0.75, 'arms'],
-  ['torso', 0.7, 0.5, 'torso'],
-  ['thighL', 0.45, 0.6, 'legs'],
-  ['thighR', 0.45, 0.6, 'legs'],
-  ['kneeL', 0.4, 0.7, 'legs'],
-  ['kneeR', 0.4, 0.7, 'legs'],
-  ['liftL', 0.8, 0.35, 'legs'],
-  ['liftR', 0.8, 0.35, 'legs'],
-  ['squat', 1.0, 0.35, 'legs'],
-];
-
+function rememberBody() {
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  if (!(ratio > 0.35) || !(hipY > 0.05 && hipY < 0.98)) return;
+  if (game.baseLegRatio == null) {
+    game.baseLegRatio = ratio;
+    game.baseHipY = hipY;
+    game.baseN = 1;
+    return;
+  }
+  game.baseN += 1;
+  if (ratio > game.baseLegRatio) game.baseLegRatio += (ratio - game.baseLegRatio) * 0.25;
+  if (hipY < game.baseHipY) game.baseHipY += (hipY - game.baseHipY) * 0.25;
+}
+function noteExtendedPose() {
+  if (game.baseLegRatio != null) return;
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  if (!(ratio > 0.35) || !(hipY > 0.05 && hipY < 0.98)) return;
+  if (game.peakLegRatio == null || ratio > game.peakLegRatio) {
+    game.peakLegRatio = ratio;
+    game.peakHipY = hipY;
+  }
+}
+function scoreStand(arm, lift, torso) {
+  const feetDown = atMost(lift, 0.12, 0.12);
+  const armsDown = atMost(arm, 2.05, 1.15);
+  const tall = atMost(Math.abs(torso), 0.55, 0.55);
+  const total = (feetDown * 0.5 + armsDown * 0.25 + tall * 0.25) * 100;
+  let hint = '企直，雙腳踩實。';
+  if (feetDown < 0.7) hint = '雙腳放返落地。';
+  else if (tall < 0.55) hint = '身軀企直少少。';
+  else if (armsDown < 0.55) hint = '雙手可以放低少少。';
+  else hint = '好呀，企穩，我記住你嘅身高。';
+  if (total >= 75) rememberBody();
+  return { arms: armsDown * 100, torso: tall * 100, legs: feetDown * 100, total, hint };
+}
+function scoreRaise(arm) {
+  const pts = atLeast(arm, 1.65, 0.6) * 100;
+  const hint = pts >= 75 ? '好呀，手舉高，企穩。' : '任何一隻手再舉高一點。';
+  return { arms: pts, torso: pts, legs: pts, total: pts, hint };
+}
+function scoreSquat() {
+  noteExtendedPose();
+  const ratio = puppet.legRatio;
+  const hipY = puppet.hipY;
+  const baseR = game.baseLegRatio != null ? game.baseLegRatio : game.peakLegRatio;
+  const baseH = game.baseHipY != null ? game.baseHipY : game.peakHipY;
+  if (!(baseR > 0.35) || !(baseH > 0.05) || !(ratio > 0) || !(hipY > 0)) {
+    return { arms: 70, torso: 40, legs: 40, total: 40, hint: '先企直做站立，等我記住你嘅身高。' };
+  }
+  const legDrop = (baseR - ratio) / baseR;
+  const hipLower = hipY > baseH + 0.008;
+  const depth = hipLower ? Math.max(0, legDrop) : 0;
+  const pts = clamp01((depth - 0.05) / 0.20) * 100;
+  const hint = pts >= 75 ? '好呀，蹲低咗，企穩。' : '再蹲低少少，比企直嗰陣低一截。';
+  return {
+    arms: pts,
+    torso: clamp01((hipY - baseH) / (baseH * 0.25)) * 100,
+    legs: clamp01(legDrop / 0.25) * 100,
+    total: pts,
+    hint,
+  };
+}
+function scoreOneLeg(lift) {
+  const pts = atLeast(lift, 0.08, 0.18) * 100;
+  const hint = pts >= 75 ? '好呀，單腳企穩。' : '提起任何一隻腳少少。';
+  return { arms: pts, torso: pts, legs: pts, total: pts, hint };
+}
 function scorePose() {
   const player = playerPose();
   const ang = poseAngles();
   player.elevL = ang.elevL;
   player.elevR = ang.elevR;
-  const target = demo.pose || basePose();
   const id = LEVELS[game.level].id;
-  const boost = {
-    raise: { elevR: 2.2 },
-    squat: { squat: 2.4, kneeL: 1.3, kneeR: 1.3 },
-    stand: { squat: 1.6, elevR: 1.6, liftL: 1.4, liftR: 1.4 },
-    oneleg: { liftL: 2.4 },
-  }[id] || {};
-  let wSum = 0;
-  let acc = 0;
-  const group = { arms: [0, 0], torso: [0, 0], legs: [0, 0] };
-  let worst = null;
-  for (const [key, w0, tol, g] of COMPARE) {
-    const w = w0 * (boost[key] || 1);
-    const sim = near(player[key], target[key], tol);
-    wSum += w;
-    acc += sim * w;
-    group[g][0] += sim * w;
-    group[g][1] += w;
-    const gap = target[key] - player[key];
-    const miss = Math.abs(gap) / tol;
-    if (!worst || miss > worst.miss) worst = { key, gap, miss };
-  }
-  let total = wSum ? (acc / wSum) * 100 : 0;
-  const sub = (g) => group[g][1] ? (group[g][0] / group[g][1]) * 100 : 100;
-  const gate = {
-    raise: (p) => p.elevR >= 2.15,
-    squat: (p) => p.squat >= 0.7 && p.liftL < 0.45 && p.liftR < 0.45,
-    stand: (p) => p.squat <= 0.4 && p.elevR <= 1.85 && p.liftL < 0.4 && p.liftR < 0.4,
-    oneleg: (p) => p.liftL >= 0.55,
-  }[id];
-  if (gate && !gate(player)) total = Math.min(total, 68);
-  let hint = worst && worst.miss > 0.35 && HINTS[worst.key]
-    ? HINTS[worst.key][worst.gap > 0 ? 0 : 1]
-    : '好接近呀，繼續穩住。';
-  return { arms: sub('arms'), torso: sub('torso'), legs: sub('legs'), total, hint };
+  const arm = Math.max(player.elevL, player.elevR);
+  const lift = Math.max(player.liftL, player.liftR);
+  if (id === 'stand') return scoreStand(arm, lift, player.torso);
+  if (id === 'raise') return scoreRaise(arm);
+  if (id === 'squat') return scoreSquat();
+  if (id === 'oneleg') return scoreOneLeg(lift);
+  return { arms: 0, torso: 0, legs: 0, total: 0, hint: '跟住示範做。' };
 }
 
 const motion = { step: 0, t0: 0, last: 0 };
 function resetMotion() { motion.step = 0; motion.t0 = 0; motion.last = 0; }
+const higherArm = (p) => Math.max(p.elevL, p.elevR);
+const higherFoot = (p) => Math.max(p.liftL, p.liftR);
 const MOTIONS = {
   swing: [
-    { ok: (p) => p.elevR >= 2.2, partial: (p) => atLeast(p.elevR, 1.25, 1.2), hint: '握劍嗰隻手再舉高一點' },
-    { ok: (p) => p.elevR <= 1.4, partial: (p) => atMost(p.elevR, 2.45, 1.15), hint: '劍要揮低落去' },
-    { ok: (p) => p.elevR >= 2.15, partial: (p) => atLeast(p.elevR, 1.2, 1.15), hint: '揮完再舉高' },
+    { ok: (p) => higherArm(p) >= 2.05, partial: (p) => atLeast(higherArm(p), 1.35, 0.85), hint: '任何一隻手再舉高一點' },
+    { ok: (p) => higherArm(p) <= 1.55, partial: (p) => atMost(higherArm(p), 2.45, 1.05), hint: '手要揮低落去' },
+    { ok: (p) => higherArm(p) >= 2.0, partial: (p) => atLeast(higherArm(p), 1.3, 0.85), hint: '揮完再舉高' },
   ],
   kick: [
-    { ok: (p) => p.liftR < 0.3 && p.liftL < 0.4 && p.squat < 0.45, partial: (p) => atMost(Math.max(p.liftR, p.squat), 0.95, 0.75), hint: '先企穩，再踢出前面嗰隻腳' },
-    { ok: (p) => p.liftR >= 0.55, partial: (p) => atLeast(p.liftR, 0.02, 0.6), hint: '前面嗰隻腳再踢高一點' },
-    { ok: (p) => p.liftR < 0.3 && p.squat < 0.55, partial: (p) => atMost(p.liftR, 0.95, 0.75), hint: '踢完隻腳放返落去' },
+    { ok: (p) => higherFoot(p) < 0.16, partial: (p) => atMost(higherFoot(p), 0.4, 0.35), hint: '先企穩，再提起一隻腳' },
+    { ok: (p) => higherFoot(p) >= 0.24, partial: (p) => atLeast(higherFoot(p), 0.02, 0.22), hint: '任何一隻腳再提高少少' },
+    { ok: (p) => higherFoot(p) < 0.16, partial: (p) => atMost(higherFoot(p), 0.4, 0.35), hint: '踢完隻腳放返落去' },
   ],
 };
 function finishedMotionScore(id) {
   const values = game.samples.map((s) => id === 'kick' ? s.liftR : s.elevR).filter((v) => typeof v === 'number');
   let amplitude = 0;
   if (values.length) {
-    if (id === 'kick') amplitude = clamp01(Math.max(...values) / 0.72) * 100;
-    else amplitude = clamp01((Math.max(...values) - Math.min(...values)) / 1.15) * 100;
+    if (id === 'kick') amplitude = clamp01(Math.max(...values) / 0.30) * 100;
+    else amplitude = clamp01((Math.max(...values) - Math.min(...values)) / 0.72) * 100;
   }
   let smoothness = values.length >= 4 ? 100 : 85;
   if (values.length >= 4) {
@@ -1626,17 +1646,20 @@ function scoreMotion(player, now) {
   }
   game.samples.push({
     arms, torso: done ? 0 : 90, legs, total,
-    elevR: player.elevR, liftR: player.liftR,
+    elevR: Math.max(player.elevL, player.elevR),
+    liftR: Math.max(player.liftL, player.liftR),
   });
   if (done) return finishedMotionScore(id);
   return { arms, torso: 90, legs, total, hint, motionDone: false };
 }
 
-function starsFor(score) {
-  if (score >= 90) return 3;
-  if (score >= 75) return 2;
-  if (score >= 60) return 1;
-  return 0;
+function starsFor(score, floor) {
+  let stars = 0;
+  if (score >= 90) stars = 3;
+  else if (score >= 75) stars = 2;
+  else if (score >= 60) stars = 1;
+  if (floor) stars = Math.max(1, stars);
+  return stars;
 }
 function cheer(stars) {
   if (stars >= 3) return '表現出色！繼續挑戰更高分！';
@@ -1650,13 +1673,29 @@ function paintScore(s, fluency, seconds, settled) {
   $('scoreValue').textContent = total == null ? '—' : String(total);
   const offset = total == null ? ARC : ARC * (1 - Math.max(0, Math.min(100, total)) / 100);
   $('scoreArc').style.strokeDashoffset = String(offset);
-  const stars = total == null ? 0 : starsFor(total);
+  const stars = total == null ? 0 : starsFor(total, settled);
   $('stars').textContent = '★★★'.slice(0, stars) + '☆☆☆'.slice(stars);
   $('statAcc').textContent = total == null ? '—' : total + '%';
   $('statFlu').textContent = fluency == null ? '—' : Math.round(fluency) + '%';
   $('statTime').textContent = seconds == null ? '—' : seconds.toFixed(1) + ' 秒';
   if (s) $('subs').textContent = `手臂 ${Math.round(s.arms)}　身軀 ${Math.round(s.torso)}　雙腳 ${Math.round(s.legs)}`;
   if (settled) $('encourage').textContent = cheer(stars);
+}
+function paintCharge(amount, show) {
+  const bar = $('chargeBar');
+  if (!bar) return;
+  bar.hidden = !show;
+  const fill = $('chargeFill');
+  if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, amount || 0)) * 100) + '%';
+}
+function stepCharge(met, now) {
+  const dt = Math.min(0.05, game.chargeAt ? (now - game.chargeAt) / 1000 : 0.016);
+  game.chargeAt = now;
+  const fillPerS = 1000 / HOLD_MS;
+  const decayPerS = fillPerS / 3;
+  if (met) game.charge = Math.min(1, game.charge + dt * fillPerS);
+  else game.charge = Math.max(0, game.charge - dt * decayPerS);
+  return game.charge;
 }
 
 function showLevelChrome() {
@@ -1672,7 +1711,7 @@ function showComplete() {
   $('countOverlay').hidden = true;
   $('poseChip').textContent = '全部完成';
   $('levelLine').textContent = '六個動作都完成喇！';
-  $('levelHint').textContent = '由舉劍再練一次。';
+  $('levelHint').textContent = '由站立再練一次。';
   $('encourage').textContent = '全套練成！撳「由頭再玩」再來一次。';
   $('btnNext').textContent = '由頭再玩';
 }
@@ -1691,6 +1730,15 @@ function beginLevel(i) {
   game.live = null;
   game.hintShown = '';
   game.clockNow = performance.now();
+  game.charge = 0;
+  game.chargeAt = 0;
+  if (LEVELS[game.level].id === 'stand') {
+    game.baseLegRatio = null;
+    game.baseHipY = null;
+    game.baseN = 0;
+    game.peakLegRatio = null;
+    game.peakHipY = null;
+  }
   demo.level = -1;
   demo.hold = '';
   resetMotion();
@@ -1698,6 +1746,7 @@ function beginLevel(i) {
   showLevelChrome();
   $('encourage').textContent = '睇住示範，跟住武將做。';
   paintScore(null, null, null, false);
+  paintCharge(0, false);
 }
 
 function jumpToLive(i) {
@@ -1713,6 +1762,8 @@ function jumpToLive(i) {
   game.live = null;
   game.hintShown = '';
   game.clockNow = performance.now();
+  game.charge = 0;
+  game.chargeAt = 0;
   demo.hold = '';
   demo.level = game.level;
   resetMotion();
@@ -1743,12 +1794,14 @@ function finishRound(source, now, passed) {
     : fluencyOf(samples);
   const seconds = (now - game.liveStart) / 1000;
   const ok = !!passed && score.total >= 75;
-  game.result = { score, fluency, seconds, stars: starsFor(score.total), passed: ok };
+  const stars = starsFor(score.total, true);
+  game.result = { score, fluency, seconds, stars, passed: ok };
   game.phase = ok ? 'success' : 'result';
   game.phaseStart = now;
   $('countOverlay').hidden = true;
   showLevelChrome();
   paintScore(score, fluency, seconds, true);
+  paintCharge(0, false);
   if (ok) {
     $('encourage').textContent = game.level >= LEVELS.length - 1
       ? '做到喇！'
@@ -1803,6 +1856,8 @@ function gameTick(now) {
       game.holdStart = 0;
       game.samples = [];
       game.best = null;
+      game.charge = 0;
+      game.chargeAt = now;
       $('countOverlay').hidden = true;
       showLevelChrome();
       resetMotion();
@@ -1824,22 +1879,21 @@ function gameTick(now) {
     game.live = s;
     paintScore(s, null, (now - game.liveStart) / 1000, false);
     if (motionLevel) {
+      paintCharge(0, false);
       if (raw.motionDone) finishRound([raw], now, true);
       else if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
-    } else if (s.total >= 75) {
-      if (!game.holdStart) game.holdStart = now;
-      game.samples.push(s);
-      const held = (now - game.holdStart) / 1000;
-      $('encourage').textContent = `穩住！再保持 ${Math.max(0, (HOLD_MS / 1000 - held)).toFixed(1)} 秒。`;
-      if (now - game.holdStart >= HOLD_MS) finishRound(game.samples, now, true);
     } else {
-      if (s.total < 68) {
-        game.holdStart = 0;
-        game.samples = [];
+      const met = raw.total >= 75;
+      const charge = stepCharge(met, now);
+      if (met) game.samples.push(raw);
+      paintCharge(charge, true);
+      if (charge >= 1) finishRound(game.samples.length ? game.samples : [raw], now, true);
+      else if (now - game.liveStart > 400) {
+        $('encourage').textContent = met
+          ? `企穩，能量條 ${Math.round(charge * 100)}%。`
+          : (charge > 0.04 ? '差少少，能量條慢慢退。' : (game.hintShown || raw.hint));
       }
-      if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
     }
-    if (game.phase === 'live' && now - game.liveStart >= LIVE_MAX_MS) finishRound(game.best ? [game.best] : [], now, false);
   } else if (game.phase === 'success') {
     if (now - game.phaseStart >= PASS_SHOW_MS) {
       if (game.level >= LEVELS.length - 1) showComplete();
@@ -1945,6 +1999,11 @@ window.__puppet = {
         hint: game.hintShown || null,
         demoClip: demo.clip,
         demoPose: { elevR: demo.pose.elevR, elevL: demo.pose.elevL, squat: demo.pose.squat, liftL: demo.pose.liftL },
+        baseLegRatio: game.baseLegRatio,
+        baseHipY: game.baseHipY,
+        legRatio: puppet.legRatio || null,
+        hipY: puppet.hipY || null,
+        charge: game.charge,
         offsetX: clamp(puppet.sway, -0.1, 0.1),
         offsetY: clamp(puppet.stageY, -0.05, 0.05),
       },
