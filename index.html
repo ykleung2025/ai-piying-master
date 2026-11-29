@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4efe4">
+<title>AI 皮影戲大師｜第三階段動作評分挑戰</title>
+<style>
+  :root {
+    --bg: #1b130e; --bg-2: #261a12; --panel: #2e2017; --panel-2: #3a291d;
+    --line: #5a4130; --text: #fbf3e6; --muted: #d4c1a8; --gold: #f2b544;
+    --red: #d9472b; --green: #4cc38a; --blue: #4aa8ff; --radius: 18px; --tap: 56px;
+    font-size: 17px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow-x: hidden; }
+  body {
+    background: radial-gradient(ellipse at top, #3a2414 0%, var(--bg) 58%) fixed;
+    color: var(--text);
+    font-family: "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    line-height: 1.45; -webkit-text-size-adjust: 100%;
+  }
+  .app {
+    height: 100vh; height: 100dvh; min-height: 0; display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 8px; overflow: hidden;
+  }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { flex: 1 1 280px; }
+  h1 { margin: 0; font-size: clamp(1.25rem, 2.4vw, 2rem); font-weight: 800; }
+  h1 .brand { color: var(--gold); } h1 .sep { color: var(--red); margin: 0 .12em; }
+  .privacy {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(76,195,138,.12); border: 1px solid rgba(76,195,138,.45);
+    color: #c9f3dd; padding: 8px 14px; border-radius: 999px; font-size: .92rem;
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    appearance: none; border: 2px solid var(--line); cursor: pointer; min-height: var(--tap);
+    padding: 8px 14px; border-radius: 16px; font: inherit; font-size: 1.05rem; font-weight: 800;
+    color: var(--text); background: var(--panel-2);
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.primary { background: linear-gradient(180deg, #e65a37, #c23a1f); border-color: #ff8a66; }
+  .btn.stop { background: #4a2a20; border-color: #8a4a36; }
+  .btn[aria-pressed="true"] { background: #1f4a37; border-color: var(--green); }
+  .btn[hidden] { display: none; }
+  .btn:focus-visible { outline: 4px solid var(--blue); outline-offset: 2px; }
+  .mode-chip { font-weight: 800; color: #2b1a00; background: var(--gold); border-radius: 999px; padding: 8px 12px; }
+  .layout { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(232px, 268px); gap: 8px; align-content: stretch; align-items: stretch; }
+  .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
+  .main-fit { min-width: 0; min-height: 0; height: 100%; container-type: size; display: grid; place-items: center; }
+  #puppetStage { width: min(100cqi, calc(100cqb * 16 / 9)); height: auto; justify-self: center; align-self: center; }
+  #demoStage { flex: 0 0 auto; }
+  #demoStage .pose-chip {
+    font-size: .72rem; line-height: 1.2; padding: 3px 8px; top: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stage {
+    position: relative; container-type: size; min-width: 0; overflow: hidden;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #140c08;
+    border-radius: 12px;
+  }
+  .stage-backdrop {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; object-position: center center;
+    pointer-events: none; user-select: none; z-index: 0;
+  }
+  .puppet-rig {
+    position: absolute; left: 50%; top: 56%; width: 0; height: 0; z-index: 1;
+    transform: translate(-50%, 0) scale(calc(100cqi / 2500px));
+    transform-origin: 0 0;
+    filter: drop-shadow(14px 22px 10px rgba(50, 35, 15, .38));
+  }
+  .joint { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+  .joint > img { position: absolute; display: block; pointer-events: none; user-select: none; }
+  .banner {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(255,176,32,.94); color: #2b1a00; font-weight: 800;
+    padding: 8px 16px; border-radius: 999px; z-index: 3; pointer-events: none;
+    max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .banner[hidden] { display: none; }
+  .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
+  .cam-panel { min-width: 0; display: none; flex-direction: column; gap: 4px; min-height: 0; }
+  body.debug .cam-panel { display: flex; flex: 1 1 auto; min-height: 108px; }
+  body:not(.debug) .cam-panel {
+    display: block; position: fixed; left: 0; top: 0; width: 320px; height: 180px;
+    opacity: 0; pointer-events: none; z-index: -1; overflow: hidden;
+  }
+  .cam-stage { position: relative; flex: 1 1 auto; min-height: 96px; background: #111; border-radius: 12px; overflow: hidden; border: 2px solid var(--line); }
+  body.debug .joints { display: none; }
+  .layer { position: absolute; inset: 0; transform-origin: center center; }
+  .layer.mirrored { transform: scaleX(-1); }
+  .layer video, .layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .layer video { object-fit: contain; background: #000; }
+  .layer canvas { pointer-events: none; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat, .joint-read { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+  .stat .k, .joint-read .k { font-size: .78rem; color: var(--muted); }
+  .stat .v, .joint-read .v { font-weight: 800; }
+  .joints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .msg { border-radius: 12px; padding: 10px 12px; }
+  .msg[hidden] { display: none; }
+  .msg.error { background: rgba(255,107,87,.14); border: 1px solid #ff6b57; color: #ffd6cf; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 4; pointer-events: none; }
+  .overlay[hidden] { display: none; }
+  .card { pointer-events: auto; background: rgba(27,19,14,.9); border: 2px solid var(--line); border-radius: 22px; padding: 20px; text-align: center; max-width: 520px; }
+  .card.error { border-color: #ff6b57; }
+  .spinner { width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; border: 6px solid rgba(242,181,68,.25); border-top-color: var(--gold); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress { height: 10px; background: rgba(255,255,255,.12); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+  .progress > i { display: block; height: 100%; width: 0%; background: var(--gold); }
+  .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .3em; background: #777; }
+  .dot.on { background: var(--green); } .dot.warn { background: #ffb020; } .dot.err { background: #ff6b57; }
+  .pose-chip {
+    position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 3;
+    background: rgba(90, 28, 12, .88); color: #ffe7a3; border: 2px solid #e7b84a;
+    border-radius: 999px; padding: 8px 18px; font-weight: 800; font-size: 1.2rem;
+    pointer-events: none; max-width: calc(100% - 28px);
+  }
+  .count-overlay {
+    position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 8, 4, .28); pointer-events: none;
+  }
+  .count-overlay[hidden] { display: none; }
+  .count-overlay span {
+    font-size: clamp(7rem, 18vw, 11rem); font-weight: 900; color: #ffe08a;
+    text-shadow: 0 8px 0 #8a3a12, 0 16px 28px rgba(0,0,0,.45); line-height: 1;
+  }
+  .score-card {
+    flex: 0 0 auto; min-height: 0;
+    background: linear-gradient(180deg, #4a2414, #2a140c);
+    border: 2px solid #e2b15a; border-radius: 14px; padding: 6px 8px 7px;
+    color: #fff6e4; display: flex; flex-direction: column; gap: 3px;
+  }
+  .score-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .score-card h2 { margin: 0; text-align: left; font-size: .92rem; color: #ffe08a; letter-spacing: .06em; white-space: nowrap; }
+  .level-line { text-align: right; font-weight: 800; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .level-hint { text-align: left; color: #f0d7b0; margin: 0; font-size: .72rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score-mid { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .gauge { width: 64px; height: 64px; margin: 0; position: relative; }
+  .gauge svg { width: 64px; height: 64px; transform: rotate(-90deg); }
+  .gauge .num {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 1.15rem; font-weight: 900; line-height: 1;
+  }
+  .gauge .num small { font-size: .62rem; font-weight: 800; }
+  .stars { text-align: left; font-size: 1rem; letter-spacing: .08em; color: #f2b544; min-height: 0; line-height: 1.1; }
+  .breakdown { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+  .row { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; background: rgba(0,0,0,.22); border-radius: 8px; padding: 2px 4px; font-weight: 800; font-size: .68rem; text-align: center; line-height: 1.2; }
+  .row .ok { color: #7dffa8; }
+  .encourage {
+    background: linear-gradient(180deg, #f0a24a, #d86a22); color: #3a1604; border-radius: 10px;
+    padding: 4px 8px; font-weight: 900; text-align: center; font-size: .78rem; min-height: 0; line-height: 1.25;
+  }
+  .score-actions { display: flex; gap: 6px; }
+  .score-actions .btn { flex: 1; min-height: 32px; font-size: .82rem; padding: 4px 6px; border-radius: 10px; }
+  .subs { text-align: left; color: #f0d7b0; font-size: .68rem; font-weight: 700; line-height: 1.2; }
+  .corner-stats {
+    position: fixed; left: 10px; bottom: 8px; z-index: 6;
+    display: flex; gap: 4px; max-width: min(46vw, 420px); pointer-events: none;
+  }
+  .corner-stats .stat { padding: 3px 7px; border-radius: 8px; background: rgba(20, 12, 8, .82); }
+  .corner-stats .k { font-size: .62rem; }
+  .corner-stats .v { font-size: .72rem; }
+  @media (max-height: 860px) {
+    :root { --tap: 40px; }
+    h1 { font-size: 1.05rem; }
+    .privacy { font-size: .75rem; padding: 4px 8px; }
+    .btn { font-size: .92rem; padding: 4px 10px; }
+    .app { gap: 6px; }
+  }
+  @media (max-width: 1100px) {
+    .app { height: auto; min-height: 100dvh; overflow: visible; }
+    .layout { height: auto; grid-template-columns: minmax(0, 1fr); }
+    .side { height: auto; overflow: visible; }
+    .main-fit { height: auto; }
+    #puppetStage { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span class="brand">AI 皮影戲大師</span><span class="sep">｜</span>第三階段：動作評分挑戰</h1>
+    <div class="privacy" role="note">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span>私隱：影像只在本機瀏覽器內分析，不會上載、儲存或傳送。</span>
+    </div>
+  </header>
+  <div class="toolbar" role="toolbar" aria-label="控制">
+    <button class="btn primary" id="btnStart" type="button">開始鏡頭</button>
+    <button class="btn stop" id="btnStop" type="button" disabled>停止鏡頭</button>
+    <button class="btn" id="btnMirror" type="button" aria-pressed="true">鏡像：開</button>
+    <button class="btn" id="btnSwitch" type="button" hidden>切換鏡頭</button>
+    <button class="btn" id="btnMode" type="button" aria-pressed="true">除錯模式</button>
+    <button class="btn" id="btnRestart" type="button">重新啟動</button>
+    <span class="mode-chip" id="modeChip">而家：正式演出</span>
+  </div>
+  <div class="layout">
+    <div class="main-fit">
+    <section class="stage" id="puppetStage" aria-label="皮影戲台">
+      <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
+      <div class="puppet-rig" id="rig"></div>
+      <div class="pose-chip" id="poseChip">你嘅武將</div>
+      <div class="count-overlay" id="countOverlay" hidden><span id="countNum">3</span></div>
+      <div class="banner" id="banner" hidden role="status"></div>
+      <div class="overlay" id="overlayBusy" hidden>
+        <div class="card"><div class="spinner"></div><h2 id="busyTitle">載入中…</h2><p id="busyText"></p><div class="progress" id="busyProgress" hidden><i id="busyBar"></i></div></div>
+      </div>
+      <div class="overlay" id="overlayError" hidden>
+        <div class="card error"><h2 id="errTitle">發生錯誤</h2><p id="errText"></p><p id="errHint"></p><p><button class="btn primary" id="btnErrRestart" type="button">重新啟動</button></p></div>
+      </div>
+    </section>
+    </div>
+    <aside class="side">
+      <section class="stage" id="demoStage" aria-label="示範皮影">
+        <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
+        <div class="puppet-rig" id="demoRig"></div>
+        <div class="pose-chip" id="demoChip">示範：單手舉劍</div>
+      </section>
+      <section class="score-card" id="scoreCard" aria-label="挑戰評分">
+        <div class="score-top">
+          <h2>挑戰評分</h2>
+          <div class="level-line" id="levelLine">第 1 關　舉劍</div>
+        </div>
+        <p class="level-hint" id="levelHint">舉起握劍嗰隻手，企穩。</p>
+        <div class="score-mid">
+          <div class="gauge" aria-hidden="true">
+            <svg viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="12"/>
+              <circle id="scoreArc" cx="60" cy="60" r="52" fill="none" stroke="#7dff9a" stroke-width="12" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
+            </svg>
+            <div class="num"><span id="scoreValue">—</span><small>分</small></div>
+          </div>
+          <div>
+            <div class="stars" id="stars" aria-label="星級">☆☆☆</div>
+            <div class="subs" id="subs">手臂 —　身軀 —　雙腳 —</div>
+          </div>
+        </div>
+        <div class="breakdown">
+          <div class="row"><span>準確度</span><span class="ok" id="statAcc">—</span></div>
+          <div class="row"><span>流暢度</span><span class="ok" id="statFlu">—</span></div>
+          <div class="row"><span>時間</span><span class="ok" id="statTime">—</span></div>
+        </div>
+        <div class="encourage" id="encourage">睇住示範，跟住武將做。</div>
+        <div class="score-actions">
+          <button class="btn primary" id="btnRetry" type="button">再挑戰</button>
+          <button class="btn" id="btnNext" type="button">下一關</button>
+        </div>
+      </section>
+      <div class="cam-panel" id="camPanel" aria-label="除錯畫面">
+        <div class="cam-stage"><div class="layer" id="layer">
+          <video id="video" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
+          <canvas id="skeleton" aria-hidden="true"></canvas>
+        </div></div>
+        <div class="msg error" id="panelError" hidden></div>
+        <div class="joints" id="joints"></div>
+      </div>
+    </aside>
+  </div>
+  <div class="corner-stats" aria-label="狀態">
+    <div class="stat"><div class="k">FPS（每秒分析）</div><div class="v" id="stFps">—</div></div>
+    <div class="stat"><div class="k">人物</div><div class="v" id="stPerson"><span class="dot"></span>—</div></div>
+    <div class="stat"><div class="k">可用關鍵點</div><div class="v" id="stKp">— / 33</div></div>
+    <div class="stat" hidden><div class="k">鏡頭</div><div class="v" id="stCam"><span class="dot"></span>未開啟</div></div>
+    <div class="stat" hidden><div class="v" id="stConf"></div></div>
+    <div class="stat" hidden><div class="v" id="stModel"></div></div>
+  </div>
+</div>
+<script nomodule>
+  document.getElementById('overlayError').hidden = false;
+  document.getElementById('errTitle').textContent = '瀏覽器不支援';
+  document.getElementById('errText').textContent = '此瀏覽器版本太舊，無法執行 AI 人體追蹤。';
+  document.getElementById('errHint').textContent = '請改用最新版 Chrome、Edge 或 Safari（iPadOS 16.4 或以上）。';
+</script>
+<script type="module">
+/**
+ * 第三階段動作評分挑戰。武將同追蹤沿用第二階段。
+ * 人體追蹤沿用第一階段同一套 MediaPipe Tasks Vision Pose Landmarker
+ * （VIDEO、One Euro、可見度遲滯、GPU 失敗改 CPU、鏡頭開關、鏡像、遙測攔截）。
+ * 本檔獨立，不修改第一階段頁面。
+ */
+const CDN_BUNDLE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs';
+const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
+const MODEL_URLS = [
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/lite/float16/1/pose_landmarker_lite.task',
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+];
+const TELEMETRY_HOST = 'odml.pa.googleapis.com';
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  let host = '';
+  try { host = new URL(input instanceof Request ? input.url : String(input), location.href).hostname; } catch {}
+  if (host === TELEMETRY_HOST) return Promise.resolve(new Response(null, { status: 204 }));
+  return nativeFetch(input, init);
+};
+
+const SHOW_THRESHOLD = 0.6;
+const HIDE_THRESHOLD = 0.45;
+const MIN_POINTS_FOR_PERSON = 6;
+const STALE_MS = 350;
+const GROUP_COLORS = {
+  head: '#f2b544', torso: '#f5f0e6', armL: '#4aa8ff', armR: '#ff7a59',
+  handL: '#7fd3ff', handR: '#ffb199', legL: '#4cc38a', legR: '#c58bff',
+  footL: '#9be8c0', footR: '#e2c2ff',
+};
+const CONNECTIONS = [
+  ['head', [[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10]]],
+  ['torso', [[11,12],[11,23],[12,24],[23,24]]],
+  ['armL', [[11,13],[13,15]]],
+  ['armR', [[12,14],[14,16]]],
+  ['handL', [[15,17],[15,19],[17,19],[15,21]]],
+  ['handR', [[16,18],[16,20],[18,20],[16,22]]],
+  ['legL', [[23,25],[25,27]]],
+  ['legR', [[24,26],[26,28]]],
+  ['footL', [[27,29],[29,31],[27,31]]],
+  ['footR', [[28,30],[30,32],[28,32]]],
+];
+const POINT_GROUP = new Array(33);
+for (let i = 0; i <= 10; i++) POINT_GROUP[i] = 'head';
+Object.assign(POINT_GROUP, {
+  11: 'armL', 12: 'armR', 13: 'armL', 14: 'armR', 15: 'armL', 16: 'armR',
+  17: 'handL', 18: 'handR', 19: 'handL', 20: 'handR', 21: 'handL', 22: 'handR',
+  23: 'legL', 24: 'legR', 25: 'legL', 26: 'legR', 27: 'legL', 28: 'legR',
+  29: 'footL', 30: 'footR', 31: 'footL', 32: 'footR',
+});
+
+class LowPass {
+  constructor() { this.y = null; }
+  filter(x, a) { this.y = this.y === null ? x : a * x + (1 - a) * this.y; return this.y; }
+}
+class OneEuro {
+  constructor(minCutoff = 1.5, beta = 4, dCutoff = 1.0) {
+    this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff;
+    this.x = new LowPass(); this.dx = new LowPass(); this.lastT = null; this.lastRaw = null;
+  }
+  static alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  filter(value, tSec) {
+    if (this.lastT === null) { this.lastT = tSec; this.lastRaw = value; return this.x.filter(value, 1); }
+    const dt = Math.max(1e-3, tSec - this.lastT);
+    this.lastT = tSec;
+    const d = (value - this.lastRaw) / dt;
+    this.lastRaw = value;
+    const ed = this.dx.filter(d, OneEuro.alpha(this.dCutoff, dt));
+    const cutoff = this.minCutoff + this.beta * Math.abs(ed);
+    return this.x.filter(value, OneEuro.alpha(cutoff, dt));
+  }
+}
+class AngleEuro {
+  constructor() { this.f = new OneEuro(1.35, 2.4, 1); this.prev = null; }
+  reset() { this.f = new OneEuro(1.35, 2.4, 1); this.prev = null; }
+  filter(angle, tSec) {
+    if (this.prev === null) { this.prev = angle; return this.f.filter(angle, tSec); }
+    let d = angle - this.prev;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.prev += d;
+    return this.f.filter(this.prev, tSec);
+  }
+}
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const skel = $('skeleton');
+const sctx = skel.getContext('2d');
+const puppetStage = $('puppetStage');
+const layer = $('layer');
+const camStage = layer.parentElement;
+
+const state = {
+  camStatus: 'off', stream: null, facingMode: 'user', deviceId: null, videoInputs: [],
+  mirror: true, mirrorTouched: false, running: false, rafId: 0,
+  landmarker: null, delegate: null, modelStatus: 'idle', modelPromise: null, modelError: null,
+  vision: null, webgl: null, lastVideoTime: -1, lastTimestamp: 0, lastResultAt: 0,
+  hasSkeleton: false, personDetected: false, rawCount: 0, usable: 0, confidence: 0,
+  fps: 0, inferMs: 0, frameCount: 0, fpsWindowStart: 0, detectErrors: 0,
+  wakeLock: null, starting: false, mode: 'formal',
+  useInject: false, injected: null, injectedWorld: null,
+};
+const visible = new Array(33).fill(false);
+const smoothed = new Array(33).fill(null);
+let filters = [];
+function resetFilters() {
+  filters = Array.from({ length: 33 }, () => ({ x: new OneEuro(), y: new OneEuro() }));
+  visible.fill(false);
+  smoothed.fill(null);
+}
+resetFilters();
+
+const REST = {
+  torso: 0, head: -0.05,
+  elevL: 1.2, bendL: 0.25,
+  elevR: 0.95, bendR: 0.15,
+  thighL: -0.66, kneeL: 0.87,
+  thighR: 0.73, kneeR: 0.84,
+};
+const puppet = {
+  facing: 1,
+  faceSignal: new OneEuro(0.8, 0.4, 1),
+  torso: { display: 0, euro: new AngleEuro(), tracking: false },
+  head: { display: REST.head, euro: new AngleEuro(), tracking: false },
+  arms: {
+    L: { elev: REST.elevL, bend: REST.bendL, upper: -1.1, fore: 0.2, euroU: new AngleEuro(), euroF: new AngleEuro(), tracking: false },
+    R: { elev: REST.elevR, bend: REST.bendR, upper: -0.3, fore: -0.8, euroU: new AngleEuro(), euroF: new AngleEuro(), tracking: false },
+  },
+  legs: {
+    L: { thigh: REST.thighL, knee: REST.kneeL, lift: 0, euroT: new AngleEuro(), euroK: new AngleEuro(), tracking: false },
+    R: { thigh: REST.thighR, knee: REST.kneeR, lift: 0, euroT: new AngleEuro(), euroK: new AngleEuro(), tracking: false },
+  },
+  squat: 0,
+  sway: 0,
+  stageY: 0,
+  lastT: 0,
+};
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function wrap(d) { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+function approach(cur, target, dt, speed) {
+  const d = wrap(target - cur);
+  const step = clamp(d, -speed * dt, speed * dt);
+  return cur + step;
+}
+function approachLin(cur, target, dt, speed) {
+  const d = target - cur;
+  const step = clamp(d, -speed * dt, speed * dt);
+  return cur + step;
+}
+
+function setStat(id, text, dot) {
+  const el = $(id);
+  el.innerHTML = '';
+  if (dot !== undefined) {
+    const d = document.createElement('span');
+    d.className = 'dot' + (dot ? ' ' + dot : '');
+    el.appendChild(d);
+  }
+  el.appendChild(document.createTextNode(text));
+}
+const JOINT_LABELS = [
+  ['torso', '軀幹前傾'], ['head', '頭部'], ['squat', '深蹲'],
+  ['eL', '左臂抬高'], ['eR', '右臂抬高'], ['face', '面向'],
+  ['kL', '左膝'], ['kR', '右膝'], ['foot', '抬腳'],
+];
+const jointEls = {};
+(function buildJoints() {
+  const box = $('joints');
+  for (const [id, label] of JOINT_LABELS) {
+    const el = document.createElement('div');
+    el.className = 'joint';
+    el.innerHTML = `<div class="k">${label}</div><div class="v" id="j-${id}">—</div>`;
+    box.appendChild(el);
+    jointEls[id] = el.querySelector('.v');
+  }
+})();
+
+let bannerKey = '';
+function setBanner(text, kind) {
+  const key = text ? kind + text : '';
+  if (key === bannerKey) return;
+  bannerKey = key;
+  const b = $('banner');
+  if (!text) { b.hidden = true; return; }
+  b.hidden = false; b.textContent = text;
+  b.className = 'banner' + (kind ? ' ' + kind : '');
+}
+function showOverlay(which) {
+  $('overlayBusy').hidden = which !== 'busy';
+  $('overlayError').hidden = which !== 'error';
+}
+function setBusy(title, text, progress) {
+  $('busyTitle').textContent = title;
+  $('busyText').textContent = text || '';
+  const p = $('busyProgress');
+  if (typeof progress === 'number') { p.hidden = false; $('busyBar').style.width = Math.round(progress * 100) + '%'; }
+  else p.hidden = true;
+  showOverlay('busy');
+}
+function showError(title, text, hint) {
+  $('errTitle').textContent = title;
+  $('errText').textContent = text;
+  $('errHint').textContent = hint || '';
+  showOverlay('error');
+  const pe = $('panelError');
+  pe.hidden = false;
+  pe.textContent = title + ' ' + text + (hint ? ' ' + hint : '');
+}
+function clearError() { $('panelError').hidden = true; }
+function setCamStatus(s) {
+  state.camStatus = s;
+  const map = {
+    off: ['未開啟', ''], starting: ['啟動中…', 'warn'], on: ['運作中', 'on'],
+    stopped: ['已停止', ''], error: ['錯誤', 'err'],
+  };
+  const [t, d] = map[s];
+  setStat('stCam', t, d);
+  const on = s === 'on';
+  $('btnStart').disabled = on || s === 'starting';
+  $('btnStop').disabled = !(on || s === 'starting');
+  updateSwitchButton();
+}
+function setModelStatus(s, extra) {
+  state.modelStatus = s;
+  if (s === 'loading') setStat('stModel', extra || '載入中…', 'warn');
+  else if (s === 'ready') setStat('stModel', (state.delegate || '') + ' 就緒', 'on');
+  else if (s === 'error') setStat('stModel', '載入失敗', 'err');
+  else setStat('stModel', '未載入', '');
+}
+function updateMirrorUI() {
+  layer.classList.toggle('mirrored', state.mirror);
+  const b = $('btnMirror');
+  b.setAttribute('aria-pressed', String(state.mirror));
+  b.textContent = state.mirror ? '鏡像：開' : '鏡像：關';
+}
+function updateSwitchButton() {
+  const show = state.videoInputs.length > 1 && state.camStatus === 'on';
+  $('btnSwitch').hidden = !show;
+}
+function setMode(mode) {
+  state.mode = mode;
+  document.body.classList.toggle('debug', mode === 'debug');
+  const formal = mode === 'formal';
+  $('btnMode').textContent = formal ? '除錯模式' : '正式演出';
+  $('btnMode').setAttribute('aria-pressed', String(formal));
+  $('modeChip').textContent = formal ? '而家：正式演出' : '而家：除錯模式';
+  $('camPanel').setAttribute('aria-hidden', formal ? 'true' : 'false');
+  layoutCanvases();
+}
+
+function layoutCanvases() {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+  const sw = camStage.clientWidth || 320, sh = camStage.clientHeight || 180;
+  const scale = Math.min(sw / vw, sh / vh);
+  const w = Math.round(vw * scale), h = Math.round(vh * scale);
+  layer.style.width = w + 'px';
+  layer.style.height = h + 'px';
+  layer.style.left = Math.round((sw - w) / 2) + 'px';
+  layer.style.top = Math.round((sh - h) / 2) + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
+  if (skel.width !== cw || skel.height !== ch) { skel.width = cw; skel.height = ch; }
+}
+new ResizeObserver(layoutCanvases).observe(puppetStage);
+new ResizeObserver(layoutCanvases).observe(camStage);
+window.addEventListener('orientationchange', () => setTimeout(layoutCanvases, 300));
+
+function environmentProblem() {
+  if (typeof WebAssembly !== 'object') {
+    return ['瀏覽器不支援', '此瀏覽器不支援 WebAssembly，無法執行 AI 模型。', '請改用最新版 Chrome、Edge 或 Safari。'];
+  }
+  if (location.protocol === 'file:') {
+    return ['不能直接開啟檔案', '鏡頭功能需要經網頁伺服器開啟（https:// 或 http://localhost）。', '請在資料夾執行 python -m http.server，再用 localhost 開啟。'];
+  }
+  if (!window.isSecureContext) {
+    return ['需要安全連線（HTTPS）', '瀏覽器只會在 HTTPS 或 localhost 網址下開放鏡頭。', 'iPad 請使用 HTTPS 網址開啟本頁。'];
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return ['瀏覽器不支援鏡頭', '此瀏覽器無法使用鏡頭（缺少 getUserMedia）。', '請改用最新版 Chrome、Edge 或 Safari。'];
+  }
+  return null;
+}
+function probeWebGL2() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return 'none';
+    let renderer = '';
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer) ? 'software' : 'hardware';
+  } catch { return 'none'; }
+}
+class LoadError extends Error {
+  constructor(kind, message) { super(message); this.kind = kind; }
+}
+async function fetchModel(onProgress) {
+  let lastErr = null;
+  for (const url of MODEL_URLS) {
+    let res;
+    try { res = await fetch(url, { mode: 'cors', cache: 'force-cache' }); }
+    catch (e) { lastErr = new LoadError('network', '無法連線下載 AI 模型。'); continue; }
+    if (!res.ok) { lastErr = new LoadError('model', `AI 模型下載失敗（HTTP ${res.status}）。`); continue; }
+    try {
+      const total = Number(res.headers.get('content-length')) || 0;
+      if (!res.body || !total) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        onProgress && onProgress(1);
+        return buf;
+      }
+      const reader = res.body.getReader();
+      const out = new Uint8Array(total);
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (got + value.length > out.length) throw new Error('size mismatch');
+        out.set(value, got); got += value.length;
+        onProgress && onProgress(got / total);
+      }
+      return got === total ? out : out.slice(0, got);
+    } catch (e) { lastErr = new LoadError('network', '下載 AI 模型時連線中斷。'); }
+  }
+  throw lastErr || new LoadError('model', 'AI 模型載入失敗。');
+}
+function nextTimestamp() {
+  const now = performance.now();
+  state.lastTimestamp = now > state.lastTimestamp ? now : state.lastTimestamp + 1;
+  return state.lastTimestamp;
+}
+let modelBufferCache = null;
+async function createLandmarker(vision, modelBuffer, delegate) {
+  const { PoseLandmarker } = vision;
+  const opts = {
+    baseOptions: { modelAssetBuffer: modelBuffer, delegate },
+    runningMode: 'VIDEO', numPoses: 1,
+    minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    outputSegmentationMasks: false,
+  };
+  if (delegate === 'GPU') opts.canvas = document.createElement('canvas');
+  const lm = await PoseLandmarker.createFromOptions(state.vision.fileset, opts);
+  const probe = document.createElement('canvas');
+  probe.width = 64; probe.height = 64;
+  const p = probe.getContext('2d');
+  p.fillStyle = '#444'; p.fillRect(0, 0, 64, 64);
+  lm.detectForVideo(probe, nextTimestamp());
+  return lm;
+}
+function loadModel() {
+  if (state.landmarker) return Promise.resolve(state.landmarker);
+  if (state.modelPromise) return state.modelPromise;
+  state.modelError = null;
+  setModelStatus('loading', '載入程式庫…');
+  state.modelPromise = (async () => {
+    if (navigator.onLine === false) throw new LoadError('network', '裝置目前沒有網絡連線。');
+    if (!state.vision) {
+      let mod;
+      try { mod = await import(CDN_BUNDLE); }
+      catch (e) { throw new LoadError('network', '無法下載 MediaPipe 程式庫。'); }
+      let fileset;
+      try { fileset = await mod.FilesetResolver.forVisionTasks(WASM_BASE); }
+      catch (e) { throw new LoadError('network', '無法下載 MediaPipe WASM 執行檔。'); }
+      state.vision = { ...mod, fileset };
+    }
+    if (!modelBufferCache) {
+      setModelStatus('loading', '下載模型 0%');
+      modelBufferCache = await fetchModel((p) => {
+        setModelStatus('loading', `下載模型 ${Math.round(p * 100)}%`);
+        if (state.camStatus === 'on' && !state.landmarker) setBusy('正在下載 AI 模型', `約 6 MB，已完成 ${Math.round(p * 100)}%`, p);
+      });
+    }
+    setModelStatus('loading', '初始化模型…');
+    let lm = null;
+    state.webgl = probeWebGL2();
+    const forced = (new URLSearchParams(location.search).get('delegate') || '').toUpperCase();
+    const tryGpu = forced === 'GPU' ? state.webgl !== 'none' : forced === 'CPU' ? false : state.webgl === 'hardware';
+    if (tryGpu) {
+      try { lm = await createLandmarker(state.vision, modelBufferCache, 'GPU'); state.delegate = 'GPU'; }
+      catch (e) { console.warn('[皮影] GPU 不可用，改用 CPU', e); lm = null; }
+    }
+    if (!lm) {
+      try { lm = await createLandmarker(state.vision, modelBufferCache, 'CPU'); state.delegate = 'CPU'; }
+      catch (e) { console.error(e); throw new LoadError('model', 'AI 模型無法在此裝置初始化。'); }
+    }
+    state.landmarker = lm;
+    setModelStatus('ready');
+    if (state.camStatus === 'on') showOverlay(null);
+    return lm;
+  })();
+  state.modelPromise.catch((e) => {
+    state.modelPromise = null; state.modelError = e; setModelStatus('error');
+    console.error('[皮影] 模型載入失敗', e); showModelError(e);
+  });
+  return state.modelPromise;
+}
+function showModelError(e) {
+  if (e && e.kind === 'network') showError('網絡連線失敗', e.message, '請檢查網絡（首次使用需下載約 6 MB），然後按「重新啟動」。');
+  else showError('AI 模型載入失敗', (e && e.message) || 'AI 模型載入失敗。', '請按「重新啟動」再試。');
+}
+async function fallbackToCPU() {
+  if (state.delegate !== 'GPU' || !modelBufferCache) return;
+  try { state.landmarker && state.landmarker.close(); } catch {}
+  state.landmarker = null;
+  setModelStatus('loading', '改用 CPU…');
+  try {
+    state.landmarker = await createLandmarker(state.vision, modelBufferCache, 'CPU');
+    state.delegate = 'CPU'; state.detectErrors = 0; setModelStatus('ready');
+  } catch (e) {
+    setModelStatus('error');
+    showError('AI 模型運作失敗', '此裝置無法執行人體追蹤。', '請按「重新啟動」或改用其他瀏覽器。');
+  }
+}
+function cameraErrorInfo(e) {
+  const name = e && e.name;
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return ['未獲准使用鏡頭', '你拒絕了鏡頭權限，或系統設定封鎖了鏡頭。', 'Chrome／Edge：按網址列左邊的圖示 → 允許「相機」。iPad：設定 → Safari → 相機 → 允許。'];
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return ['找不到鏡頭', '這部裝置沒有可用的鏡頭。', '請接上鏡頭，或確認系統已允許相機。'];
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+    return ['鏡頭被佔用或無法啟動', '鏡頭可能正被其他程式或另一個分頁使用。', '請關閉其他使用鏡頭的程式，再按「重新啟動」。'];
+  }
+  if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+    return ['找不到合適的鏡頭', '找不到符合設定的鏡頭。', '請按「重新啟動」再試。'];
+  }
+  return ['鏡頭無法啟動', (e && e.message) ? `錯誤：${e.message}` : '發生未知錯誤。', '請按「重新啟動」，或重新載入頁面。'];
+}
+function baseVideoConstraints() {
+  return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } };
+}
+async function openStream(videoConstraints) {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...baseVideoConstraints(), ...videoConstraints } });
+  } catch (e) {
+    if (e && (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError')) {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+    }
+    throw e;
+  }
+}
+function stopTracks(stream) {
+  if (!stream) return;
+  for (const t of stream.getTracks()) { t.onended = null; t.stop(); }
+}
+async function refreshDevices() {
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    state.videoInputs = list.filter((d) => d.kind === 'videoinput');
+  } catch { state.videoInputs = []; }
+  updateSwitchButton();
+}
+async function attachStream(stream) {
+  state.stream = stream;
+  const track = stream.getVideoTracks()[0];
+  const settings = track && track.getSettings ? track.getSettings() : {};
+  state.deviceId = settings.deviceId || null;
+  if (settings.facingMode) state.facingMode = settings.facingMode;
+  if (!state.mirrorTouched) { state.mirror = state.facingMode !== 'environment'; updateMirrorUI(); }
+  if (track) {
+    track.onended = () => {
+      if (state.stream !== stream) return;
+      stopCamera(true);
+      showError('鏡頭已中斷', '鏡頭連線中斷（可能被拔除或被系統停用）。', '請檢查鏡頭後按「重新啟動」。');
+      setCamStatus('error');
+    };
+  }
+  video.srcObject = stream;
+  if (video.readyState < 1) {
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('鏡頭畫面逾時未能載入')), 10000);
+      video.addEventListener('loadedmetadata', () => { clearTimeout(t); resolve(); }, { once: true });
+    });
+  }
+  await video.play();
+  state.lastVideoTime = -1;
+  layoutCanvases();
+}
+async function startCamera() {
+  if (state.starting || state.camStatus === 'on') return;
+  const problem = environmentProblem();
+  if (problem) { showError(...problem); setCamStatus('error'); return; }
+  state.starting = true;
+  clearError();
+  setCamStatus('starting');
+  setBusy('正在開啟鏡頭', '如瀏覽器詢問，請按「允許」使用相機。');
+  const streamPromise = openStream({ facingMode: { ideal: state.facingMode } });
+  const modelP = loadModel();
+  modelP.catch(() => {});
+  let stream;
+  try { stream = await streamPromise; }
+  catch (e) {
+    state.starting = false; console.error('[皮影] 鏡頭錯誤', e);
+    showError(...cameraErrorInfo(e)); setCamStatus('error'); return;
+  }
+  try { await attachStream(stream); }
+  catch (e) {
+    stopTracks(stream); state.stream = null; state.starting = false; video.srcObject = null;
+    showError('影片無法播放', '鏡頭已開啟，但瀏覽器未能播放畫面。', '請再按一次「開始鏡頭」或「重新啟動」。');
+    setCamStatus('error'); return;
+  }
+  state.starting = false;
+  setCamStatus('on');
+  refreshDevices();
+  requestWakeLock();
+  if (!state.running) startLoop();
+  if (!state.landmarker) {
+    setBusy('正在載入 AI 模型', '首次使用需下載約 6 MB，請稍候…');
+    try { await modelP; } catch (e) { showModelError(e); return; }
+    if (state.camStatus !== 'on') return;
+  }
+  showOverlay(null);
+}
+function stopCamera(silent) {
+  cancelAnimationFrame(state.rafId);
+  state.running = false;
+  stopTracks(state.stream);
+  state.stream = null;
+  video.pause();
+  video.srcObject = null;
+  video.removeAttribute('src');
+  clearSkeleton();
+  releaseWakeLock();
+  state.fps = 0; state.personDetected = false; state.rawCount = 0;
+  setStat('stFps', '—'); setStat('stPerson', '—', ''); setStat('stKp', '— / 33'); setStat('stConf', '—');
+  if (!silent) { setCamStatus('stopped'); showOverlay(null); setBanner('鏡頭已停止。武將皮影會回到休息姿勢。', 'info'); }
+  startLoop();
+}
+async function switchCamera() {
+  if (state.camStatus !== 'on') return;
+  const prevFacing = state.facingMode, prevDevice = state.deviceId;
+  const track = state.stream && state.stream.getVideoTracks()[0];
+  const knownFacing = track && track.getSettings && track.getSettings().facingMode;
+  stopTracks(state.stream); state.stream = null; clearSkeleton();
+  setBusy('正在切換鏡頭', '請稍候…'); setCamStatus('starting');
+  let stream = null;
+  try {
+    if (knownFacing) {
+      const next = knownFacing === 'environment' ? 'user' : 'environment';
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...baseVideoConstraints(), facingMode: { exact: next } } });
+        state.facingMode = next;
+      } catch { stream = null; }
+    }
+    if (!stream) {
+      await refreshDevices();
+      const list = state.videoInputs;
+      const idx = list.findIndex((d) => d.deviceId === prevDevice);
+      const nextDev = list[(idx + 1) % Math.max(1, list.length)];
+      stream = await openStream({ deviceId: { exact: nextDev.deviceId } });
+    }
+    await attachStream(stream); setCamStatus('on'); showOverlay(state.landmarker ? null : 'busy');
+  } catch (e) {
+    console.error('[皮影] 切換鏡頭失敗', e);
+    if (stream) stopTracks(stream);
+    state.facingMode = prevFacing;
+    try {
+      stream = await openStream(prevDevice ? { deviceId: { exact: prevDevice } } : { facingMode: { ideal: prevFacing } });
+      await attachStream(stream); setCamStatus('on');
+      setBanner('未能切換到另一個鏡頭，已回復原本的鏡頭。', '');
+    } catch (e2) { showError(...cameraErrorInfo(e2)); setCamStatus('error'); }
+  }
+}
+async function restartAll() {
+  stopCamera(true); setCamStatus('off'); clearError();
+  if (state.modelError) state.modelError = null;
+  await startCamera();
+}
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') state.wakeLock = await navigator.wakeLock.request('screen');
+  } catch {}
+}
+function releaseWakeLock() {
+  try { state.wakeLock && state.wakeLock.release(); } catch {}
+  state.wakeLock = null;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.camStatus === 'on') {
+    if (video.paused) video.play().catch(() => {});
+    requestWakeLock();
+  }
+  if (document.visibilityState === 'hidden') clearSkeleton();
+});
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+window.addEventListener('pagehide', () => stopTracks(state.stream));
+
+function landmarkScore(p) {
+  const v = typeof p.visibility === 'number' ? p.visibility : 0;
+  const pr = typeof p.presence === 'number' && p.presence > 0 ? p.presence : v;
+  return Math.min(v, pr);
+}
+function handleResult(result, now) {
+  const pose = result.landmarks && result.landmarks[0];
+  state.rawCount = pose ? pose.length : 0;
+  if (!pose || pose.length < 33) {
+    clearSkeleton();
+    state.lastResultAt = now;
+    state.lastWorld = null;
+    updatePersonUI(false);
+    drivePuppet(null, null, now);
+    return;
+  }
+  const tSec = now / 1000;
+  let usable = 0, confSum = 0;
+  for (let i = 0; i < 33; i++) {
+    const p = pose[i];
+    const s = landmarkScore(p);
+    const inFrame = p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05;
+    const was = visible[i];
+    const nowVis = inFrame && (was ? s >= HIDE_THRESHOLD : s >= SHOW_THRESHOLD);
+    if (nowVis && !was) filters[i] = { x: new OneEuro(), y: new OneEuro() };
+    visible[i] = nowVis;
+    if (nowVis) {
+      smoothed[i] = { x: filters[i].x.filter(p.x, tSec), y: filters[i].y.filter(p.y, tSec), s, z: p.z || 0 };
+      usable++; confSum += s;
+    } else smoothed[i] = null;
+  }
+  state.usable = usable;
+  state.confidence = usable ? confSum / usable : 0;
+  state.lastResultAt = now;
+  if (usable < MIN_POINTS_FOR_PERSON) {
+    clearSkeleton();
+    state.lastWorld = null;
+    updatePersonUI(false);
+    drivePuppet(null, null, now);
+    return;
+  }
+  state.hasSkeleton = true;
+  if (state.mode === 'debug') drawSkeleton();
+  else sctx.clearRect(0, 0, skel.width, skel.height);
+  updatePersonUI(true);
+  const world = result.worldLandmarks && result.worldLandmarks[0];
+  state.lastWorld = world || null;
+  drivePuppet(smoothed, world, now);
+}
+function clearSkeleton() {
+  sctx.clearRect(0, 0, skel.width, skel.height);
+  state.hasSkeleton = false;
+  state.usable = 0;
+  state.confidence = 0;
+}
+function drawSkeleton() {
+  const w = skel.width, h = skel.height;
+  sctx.clearRect(0, 0, w, h);
+  const unit = Math.max(2, Math.min(w, h) / 160);
+  sctx.lineCap = 'round'; sctx.lineJoin = 'round';
+  for (const [group, pairs] of CONNECTIONS) {
+    const isFine = group === 'head' || group.startsWith('hand') || group.startsWith('foot');
+    const lw = unit * (isFine ? 1.1 : 1.9);
+    for (const [a, b] of pairs) {
+      const pa = smoothed[a], pb = smoothed[b];
+      if (!pa || !pb) continue;
+      sctx.lineWidth = lw + unit * 1.2; sctx.globalAlpha = 0.45; sctx.strokeStyle = '#000';
+      sctx.beginPath(); sctx.moveTo(pa.x * w, pa.y * h); sctx.lineTo(pb.x * w, pb.y * h); sctx.stroke();
+      sctx.globalAlpha = 1; sctx.lineWidth = lw; sctx.strokeStyle = GROUP_COLORS[group];
+      sctx.beginPath(); sctx.moveTo(pa.x * w, pa.y * h); sctx.lineTo(pb.x * w, pb.y * h); sctx.stroke();
+    }
+  }
+  for (let i = 0; i < 33; i++) {
+    const p = smoothed[i];
+    if (!p) continue;
+    const r = unit * ((i <= 10 || (i >= 17 && i <= 22) || i >= 29) ? 1.3 : 2.1);
+    sctx.beginPath(); sctx.arc(p.x * w, p.y * h, r + unit * 0.7, 0, Math.PI * 2); sctx.fillStyle = '#111'; sctx.fill();
+    sctx.beginPath(); sctx.arc(p.x * w, p.y * h, r, 0, Math.PI * 2); sctx.fillStyle = GROUP_COLORS[POINT_GROUP[i]]; sctx.fill();
+  }
+}
+let lastPersonUI = null;
+function updatePersonUI(detected) {
+  state.personDetected = detected;
+  const usable = detected ? state.usable : 0;
+  setStat('stKp', `${usable} / 33`);
+  setStat('stConf', detected ? `${Math.round(state.confidence * 100)}%` : '—');
+  if (lastPersonUI !== detected) {
+    setStat('stPerson', detected ? '已偵測' : '未偵測', detected ? 'on' : 'warn');
+    lastPersonUI = detected;
+  }
+  if (state.camStatus !== 'on') return;
+  if (!state.landmarker && !state.useInject) return;
+  if (!detected) setBanner('未見到人：武將皮影會慢慢回到休息姿勢', '');
+  else setBanner('');
+}
+
+function pix(p, w, h) {
+  const x = (state.mirror ? 1 - p.x : p.x) * w;
+  const y = p.y * h;
+  return { x, y, s: p.s };
+}
+function solveArm(tx, ty, l1, l2) {
+  const bendSign = 1;
+  const dist = Math.hypot(tx, ty) || 1e-4;
+  const maxD = (l1 + l2) * 0.97;
+  const minD = Math.abs(l1 - l2) + 8;
+  const d = clamp(dist, minD, maxD);
+  const target = Math.atan2(ty, tx);
+  const cosA = clamp((d * d + l1 * l1 - l2 * l2) / (2 * d * l1), -1, 1);
+  const angA = Math.acos(cosA);
+  const upper = target - bendSign * angA;
+  const cosB = clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1);
+  const interior = Math.acos(cosB);
+  const fore = upper + bendSign * (Math.PI - interior);
+  return { upper, fore, bend: Math.PI - interior };
+}
+function trackAngle(slot, key, euroKey, measured, rest, conf, tSec, dt) {
+  if (conf > 0.45) {
+    if (!slot.tracking) { slot[euroKey] = new AngleEuro(); slot.tracking = true; }
+    slot[key] = slot[euroKey].filter(measured, tSec);
+  } else {
+    slot.tracking = false;
+    slot[key] = approach(slot[key], rest, dt, 2.1);
+  }
+}
+function drivePuppet(points, world, now) {
+  const dt = puppet.lastT ? Math.min(0.05, (now - puppet.lastT) / 1000) : 0.016;
+  puppet.lastT = now;
+  const tSec = now / 1000;
+  const lost = !points;
+  const vw = state.useInject ? 1280 : (video.videoWidth || 1280);
+  const vh = state.useInject ? 720 : (video.videoHeight || 720);
+  const have = (i) => points && points[i];
+  const P = (i) => have(i) ? pix(points[i], vw, vh) : null;
+  let torso = REST.torso, head = REST.head, squat = 0, sway = 0, stageY = 0, faceSig = puppet.facing;
+  const arms = {
+    L: { elev: REST.elevL, bend: REST.bendL, upper: -1.2, fore: -0.4, conf: 0 },
+    R: { elev: REST.elevR, bend: REST.bendR, upper: -0.4, fore: -0.9, conf: 0 },
+  };
+  const legs = {
+    L: { thigh: REST.thighL, knee: REST.kneeL, lift: 0, conf: 0 },
+    R: { thigh: REST.thighR, knee: REST.kneeR, lift: 0, conf: 0 },
+  };
+  if (!lost && have(11) && have(12) && have(23) && have(24)) {
+    const ls = P(11), rs = P(12), lh = P(23), rh = P(24);
+    const sh = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
+    const hp = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 };
+    const shoulderW = Math.max(20, Math.hypot(rs.x - ls.x, rs.y - ls.y));
+    let signal = (have(0) ? (P(0).x - sh.x) : 0) / shoulderW;
+    if (world && world[0] && world[11] && world[12]) {
+      const mid = (world[11].x + world[12].x) / 2;
+      signal = signal * 0.8 + clamp((world[0].x - mid) * 2.2, -1, 1) * 0.2;
+    }
+    const filt = puppet.faceSignal.filter(signal, tSec);
+    if (filt > 0.12) faceSig = 1;
+    else if (filt < -0.12) faceSig = -1;
+    else faceSig = puppet.facing;
+    const dx = sh.x - hp.x, dy = sh.y - hp.y;
+    let lean = Math.atan2(faceSig * dx, -dy);
+    lean = clamp(lean, -0.45, 1.25);
+    if (have(0)) {
+      const nose = P(0);
+      const noseBelow = (nose.y - sh.y) / shoulderW;
+      if (noseBelow > -0.2) lean += clamp((noseBelow + 0.2) / 0.85, 0, 1) * 0.95;
+    }
+    torso = clamp(lean, -0.5, 1.35);
+    if (have(0) || (have(7) && have(8))) {
+      const nose = have(0) ? P(0) : null;
+      const ear = (have(7) && have(8)) ? { x: (P(7).x + P(8).x) / 2, y: (P(7).y + P(8).y) / 2 } : null;
+      const ref = nose && ear ? { x: nose.x * 0.65 + ear.x * 0.35, y: nose.y * 0.65 + ear.y * 0.35 } : (nose || ear);
+      head = clamp(Math.atan2(faceSig * (ref.x - sh.x), -(ref.y - sh.y)) - lean * 0.35, -0.6, 0.7);
+    }
+    sway = clamp((hp.x - vw / 2) / vw, -0.5, 0.5);
+    stageY = clamp((((sh.y + hp.y) / 2) / vh) - 0.46, -0.1, 0.1);
+    const sideOf = (pt) => (pt.x < sh.x ? 'L' : 'R');
+    const armOf = (shoulder, elbow, wrist) => {
+      if (!shoulder || !elbow || !wrist) return null;
+      const sx = wrist.x - shoulder.x;
+      const sy = shoulder.y - wrist.y;
+      const elev = Math.atan2(Math.abs(sx), -sy);
+      const ux = elbow.x - shoulder.x, uy = shoulder.y - elbow.y;
+      const lx = wrist.x - elbow.x, ly = elbow.y - wrist.y;
+      const upperLen = Math.hypot(ux, uy) || 1;
+      const lowerLen = Math.hypot(lx, ly) || 1;
+      const reach = Math.hypot(sx, sy);
+      const straight = clamp(reach / (upperLen + lowerLen), 0.2, 1);
+      const artX = faceSig * sx;
+      const artY = sy;
+      const dir = Math.atan2(artY, artX);
+      const d = straight * 214;
+      const solved = solveArm(Math.cos(dir) * d, Math.sin(dir) * d, 112, 102);
+      const conf = Math.min(shoulder.s || 1, elbow.s || 1, wrist.s || 1);
+      return { elev, bend: solved.bend, upper: solved.upper, fore: solved.fore, conf };
+    };
+    const la = armOf(ls, P(13), P(15));
+    const ra = armOf(rs, P(14), P(16));
+    if (la) arms[sideOf(ls)] = la;
+    if (ra) arms[sideOf(rs)] = ra;
+    const legOf = (hip, knee, ankle) => {
+      if (!hip || !knee || !ankle) return null;
+      const sx = knee.x - hip.x;
+      const sy = knee.y - hip.y;
+      // Pixel y grows downward, so a knee below the hip has sy > 0 and a hanging thigh is angle 0.
+      const thigh = clamp(Math.atan2(faceSig * sx, sy), -0.5, 1.7);
+      const ax = hip.x - knee.x, ay = hip.y - knee.y;
+      const bx = ankle.x - knee.x, by = ankle.y - knee.y;
+      const denom = (Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1;
+      const interior = Math.acos(clamp((ax * bx + ay * by) / denom, -1, 1));
+      const bend = clamp(Math.PI - interior, 0, 2.5);
+      const span = ankle.y - hip.y;
+      return { thigh, bend, span, ankleY: ankle.y, conf: Math.min(hip.s || 1, knee.s || 1, ankle.s || 1), hip };
+    };
+    const ll = legOf(lh, P(25), P(27));
+    const rl = legOf(rh, P(26), P(28));
+    if (ll) legs[sideOf(lh)] = { ...legs[sideOf(lh)], ...ll };
+    if (rl) legs[sideOf(rh)] = { ...legs[sideOf(rh)], ...rl };
+    const torsoSpan = Math.max(30, hp.y - sh.y);
+    const spans = [ll && ll.span, rl && rl.span].filter((v) => typeof v === 'number');
+    if (spans.length) {
+      const support = Math.max(...spans);
+      const ratio = support / torsoSpan;
+      const ratioSquat = clamp((1.45 - ratio) / 0.85, 0, 1);
+      const kneeAvg = ((ll ? ll.bend : 0) + (rl ? rl.bend : 0)) / (ll && rl ? 2 : 1);
+      const kneeSquat = clamp((kneeAvg - 0.45) / 1.3, 0, 1);
+      squat = Math.max(ratioSquat, kneeSquat);
+    }
+    if (ll && rl) {
+      const diff = (rl.ankleY - ll.ankleY) / torsoSpan;
+      legs.L.lift = clamp(diff, 0, 1);
+      legs.R.lift = clamp(-diff, 0, 1);
+      if (legs.L.lift > 0.15) { legs.L.thigh += legs.L.lift * 1.15; legs.L.knee = Math.max(legs.L.knee, legs.L.lift * 1.5); }
+      if (legs.R.lift > 0.15) { legs.R.thigh += legs.R.lift * 1.15; legs.R.knee = Math.max(legs.R.knee, legs.R.lift * 1.5); }
+    }
+    for (const side of ['L', 'R']) {
+      legs[side].knee = Math.max(legs[side].knee, squat * 1.5);
+      legs[side].thigh += squat * 0.28 * (side === 'L' ? -1 : 1);
+      legs[side].thigh = clamp(legs[side].thigh, -1.15, 1.15);
+      legs[side].knee = clamp(legs[side].knee, 0, 2.5);
+    }
+  }
+  puppet.facing = faceSig;
+  const applyA = (slot, measured, rest, conf) => {
+    if (conf > 0.45) {
+      if (!slot.tracking) { slot.euroU = new AngleEuro(); slot.euroF = new AngleEuro(); slot.tracking = true; }
+      slot.upper = slot.euroU.filter(measured.upper, tSec);
+      slot.fore = slot.euroF.filter(measured.fore, tSec);
+      slot.elev = approachLin(slot.elev, measured.elev, dt, 8);
+      slot.bend = approachLin(slot.bend, measured.bend, dt, 8);
+    } else {
+      slot.tracking = false;
+      slot.upper = approach(slot.upper, rest.upper, dt, 2.1);
+      slot.fore = approach(slot.fore, rest.fore, dt, 2.1);
+      slot.elev = approachLin(slot.elev, rest.elev, dt, 2.1);
+      slot.bend = approachLin(slot.bend, rest.bend, dt, 2.1);
+    }
+  };
+  applyA(puppet.arms.L, arms.L, { elev: REST.elevL, bend: REST.bendL, upper: -1.2, fore: -0.4 }, lost ? 0 : arms.L.conf);
+  applyA(puppet.arms.R, arms.R, { elev: REST.elevR, bend: REST.bendR, upper: -0.4, fore: -0.9 }, lost ? 0 : arms.R.conf);
+  for (const side of ['L', 'R']) {
+    const slot = puppet.legs[side];
+    const measured = legs[side];
+    const conf = lost ? 0 : measured.conf;
+    if (conf > 0.45) {
+      if (!slot.tracking) { slot.euroT = new AngleEuro(); slot.euroK = new AngleEuro(); slot.tracking = true; }
+      slot.thigh = slot.euroT.filter(measured.thigh, tSec);
+      slot.knee = approachLin(slot.euroK.filter(measured.knee, tSec), measured.knee, dt, 10);
+      slot.lift = approachLin(slot.lift, measured.lift || 0, dt, 4);
+    } else {
+      slot.tracking = false;
+      slot.thigh = approach(slot.thigh, side === 'L' ? REST.thighL : REST.thighR, dt, 2.1);
+      slot.knee = approachLin(slot.knee, side === 'L' ? REST.kneeL : REST.kneeR, dt, 2.1);
+      slot.lift = approachLin(slot.lift, 0, dt, 1.6);
+    }
+  }
+  const torsoConf = lost ? 0 : 1;
+  if (torsoConf && have(11) && have(23)) {
+    if (!puppet.torso.tracking) { puppet.torso.euro = new AngleEuro(); puppet.torso.tracking = true; }
+    puppet.torso.display = puppet.torso.euro.filter(torso, tSec);
+    if (!puppet.head.tracking) { puppet.head.euro = new AngleEuro(); puppet.head.tracking = true; }
+    puppet.head.display = puppet.head.euro.filter(head, tSec);
+    puppet.squat = approachLin(puppet.squat, squat, dt, 3.2);
+    puppet.sway = approachLin(puppet.sway, sway, dt, 2.5);
+    puppet.stageY = approachLin(puppet.stageY, stageY, dt, 2.2);
+  } else {
+    puppet.torso.tracking = false; puppet.head.tracking = false;
+    puppet.torso.display = approach(puppet.torso.display, 0, dt, 1.8);
+    puppet.head.display = approach(puppet.head.display, 0, dt, 1.8);
+    puppet.squat = approachLin(puppet.squat, 0, dt, 1.4);
+    puppet.sway = approachLin(puppet.sway, 0, dt, 1.4);
+    puppet.stageY = approachLin(puppet.stageY, 0, dt, 1.6);
+  }
+  const deg = (r) => Math.round(r * 180 / Math.PI);
+  if (jointEls.torso) {
+    jointEls.torso.textContent = deg(puppet.torso.display) + '°';
+    jointEls.head.textContent = deg(puppet.head.display) + '°';
+    jointEls.squat.textContent = Math.round(puppet.squat * 100) + '%';
+    jointEls.eL.textContent = deg(puppet.arms.L.elev) + '°';
+    jointEls.eR.textContent = deg(puppet.arms.R.elev) + '°';
+    jointEls.face.textContent = puppet.facing < 0 ? '向左' : '向右';
+    jointEls.kL.textContent = deg(puppet.legs.L.knee) + '°';
+    jointEls.kR.textContent = deg(puppet.legs.R.knee) + '°';
+    jointEls.foot.textContent = (puppet.legs.L.lift > puppet.legs.R.lift ? '左 ' : puppet.legs.R.lift > 0.12 ? '右 ' : '') + Math.round(Math.max(puppet.legs.L.lift, puppet.legs.R.lift) * 100) + '%';
+  }
+}
+
+const DEG = 180 / Math.PI;
+const ang = (dy, dx) => Math.atan2(dy, dx) * DEG;
+
+// Painted pivots, measured on the cropped PNGs. Distal is where the next piece hinges.
+const LIMB = {
+  armFrontUpper: { prox: [33, 21], distal: [130, 155] },
+  armFrontFore: { prox: [102, 21], hand: [39, 220] },
+  armBackUpper: { prox: [99, 20], distal: [12, 125] },
+  armBackFore: { prox: [30, 22], hand: [120, 210] },
+  thighFront: { prox: [35, 21], distal: [64, 128] },
+  thighBack: { prox: [78, 20], distal: [72, 140] },
+  shinFront: { prox: [50, 20] },
+  shinBack: { prox: [128, 22] },
+};
+function baseOf(spec, a, b) {
+  const p = spec[a], q = spec[b];
+  return ang(q[1] - p[1], q[0] - p[0]);
+}
+const BASE = {
+  armFrontUpper: baseOf(LIMB.armFrontUpper, 'prox', 'distal'),
+  armFrontFore: baseOf(LIMB.armFrontFore, 'prox', 'hand'),
+  armBackUpper: baseOf(LIMB.armBackUpper, 'prox', 'distal'),
+  armBackFore: baseOf(LIMB.armBackFore, 'prox', 'hand'),
+  thighFront: baseOf(LIMB.thighFront, 'prox', 'distal'),
+  thighBack: baseOf(LIMB.thighBack, 'prox', 'distal'),
+  shinFront: ang(233, 98),
+  shinBack: ang(210, -120),
+  sword: 90,
+};
+
+const rig = document.getElementById('rig');
+const demoRig = document.getElementById('demoRig');
+function makeJoint(id, parent, img, pivot, at) {
+  const j = document.createElement('div');
+  j.className = 'joint';
+  if (id) j.id = id;
+  j.style.left = (at ? at[0] : 0) + 'px';
+  j.style.top = (at ? at[1] : 0) + 'px';
+  if (img) {
+    const el = document.createElement('img');
+    el.src = 'parts/' + img;
+    el.alt = '';
+    el.draggable = false;
+    el.style.left = (-pivot[0]) + 'px';
+    el.style.top = (-pivot[1]) + 'px';
+    j.appendChild(el);
+  }
+  parent.appendChild(j);
+  return j;
+}
+function delta(spec, a, b) {
+  return [spec[b][0] - spec[a][0], spec[b][1] - spec[a][1]];
+}
+
+function buildWarrior(parent, prefix) {
+  const id = (name) => (prefix ? prefix + name : name);
+  const TORSO_PIVOT = [138, 268];
+  const torso = makeJoint(id('j-torso'), parent, 'torso.png', TORSO_PIVOT, [0, 0]);
+  makeJoint(id('j-collar'), torso, 'collar.png', [43, 40], [138 - TORSO_PIVOT[0], 8 - TORSO_PIVOT[1]]);
+  const head = makeJoint(id('j-head'), torso, 'head.png', [318, 252], [138 - TORSO_PIVOT[0], 4 - TORSO_PIVOT[1]]);
+  const hipBack = [70 - TORSO_PIVOT[0], 348 - TORSO_PIVOT[1]];
+  const hipFront = [206 - TORSO_PIVOT[0], 352 - TORSO_PIVOT[1]];
+  const shBack = [42 - TORSO_PIVOT[0], 78 - TORSO_PIVOT[1]];
+  const shFront = [232 - TORSO_PIVOT[0], 78 - TORSO_PIVOT[1]];
+  const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', LIMB.thighBack.prox, hipBack);
+  const shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', LIMB.shinBack.prox, delta(LIMB.thighBack, 'prox', 'distal'));
+  const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', LIMB.thighFront.prox, hipFront);
+  const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', LIMB.shinFront.prox, delta(LIMB.thighFront, 'prox', 'distal'));
+  const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', LIMB.armBackUpper.prox, shBack);
+  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', LIMB.armBackFore.prox, delta(LIMB.armBackUpper, 'prox', 'distal'));
+  const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', LIMB.armFrontUpper.prox, shFront);
+  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', LIMB.armFrontFore.prox, delta(LIMB.armFrontUpper, 'prox', 'distal'));
+  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', [65, 70], delta(LIMB.armFrontFore, 'prox', 'hand'));
+  const swordImg = sword.querySelector('img');
+  swordImg.style.transform = 'scale(0.55) rotate(-18deg)';
+  swordImg.style.transformOrigin = '65px 70px';
+  return { torso, head, thighB, shinB, thighF, shinF, armB, foreB, armF, foreF, sword };
+}
+const nodes = buildWarrior(rig, '');
+const demoNodes = buildWarrior(demoRig, 'demo-');
+function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
+
+function applyPose(n, p) {
+  const bow = Math.max(0, p.torso) * DEG;
+  spin(n.torso, bow * 0.85);
+  spin(n.head, (p.head || 0) * DEG * 0.5 + bow * 0.25);
+  const front = 90 - p.elevR * DEG;
+  const back = 90 + p.elevL * DEG;
+  spin(n.armF, front - BASE.armFrontUpper);
+  spin(n.foreF, (front + p.bendR * DEG * 0.35) - BASE.armFrontFore);
+  spin(n.armB, back - BASE.armBackUpper);
+  spin(n.foreB, (back + p.bendL * DEG * 0.75) - BASE.armBackFore);
+  spin(n.sword, BASE.armFrontFore - BASE.sword);
+  const tFront = 90 - p.thighR * DEG;
+  const tBack = 90 - p.thighL * DEG;
+  const liftF = p.liftR || 0;
+  const liftB = p.liftL || 0;
+  const lift = Math.max(liftF, liftB);
+  const squat = (p.squat || 0) * (1 - lift * 0.75);
+  spin(n.thighF, tFront - squat * 42 - liftF * 62 - BASE.thighFront);
+  spin(n.thighB, tBack + squat * 42 + liftB * 62 - BASE.thighBack);
+  const shinFrontTarget = liftF > 0.2 ? (tFront - liftF * 25) : (92 + squat * 8);
+  const shinBackTarget = liftB > 0.2 ? (tBack + liftB * 20) : (88 - squat * 6);
+  spin(n.shinF, shinFrontTarget - BASE.shinFront);
+  spin(n.shinB, shinBackTarget - BASE.shinBack);
+  return squat;
+}
+
+function playerPose() {
+  return {
+    elevL: puppet.arms.L.elev, elevR: puppet.arms.R.elev,
+    bendL: puppet.arms.L.bend, bendR: puppet.arms.R.bend,
+    torso: puppet.torso.display, head: puppet.head.display,
+    thighL: puppet.legs.L.thigh, thighR: puppet.legs.R.thigh,
+    kneeL: puppet.legs.L.knee, kneeR: puppet.legs.R.knee,
+    liftL: puppet.legs.L.lift, liftR: puppet.legs.R.lift,
+    squat: puppet.squat,
+  };
+}
+
+function renderPuppet() {
+  const squat = applyPose(nodes, playerPose());
+  const ox = clamp(puppet.sway, -0.1, 0.1);
+  const oy = clamp(puppet.stageY, -0.05, 0.05);
+  rig.style.left = `calc(50% + ${ox * 100}%)`;
+  rig.style.top = `calc(56% + ${oy * 100}%)`;
+  rig.style.marginTop = (squat * 90) + 'px';
+  rig.style.marginLeft = '0px';
+}
+
+function startLoop() {
+  cancelAnimationFrame(state.rafId);
+  state.running = true;
+  state.frameCount = 0;
+  state.fpsWindowStart = performance.now();
+  state.lastResultAt = performance.now();
+  state.rafId = requestAnimationFrame(loop);
+}
+const LEVELS = [
+  { id: 'raise', name: '舉劍', hint: '舉起握劍嗰隻手，企穩。', kind: 'hold' },
+  { id: 'swing', name: '揮劍', hint: '劍舉高，揮低，再舉高。', kind: 'motion' },
+  { id: 'squat', name: '蹲下', hint: '雙腳踩實，身體蹲低。', kind: 'hold' },
+  { id: 'stand', name: '站立', hint: '企直，雙腳踩實，手放下。', kind: 'hold' },
+  { id: 'oneleg', name: '單腳站位', hint: '一隻腳企穩，後面嗰隻腳提起。', kind: 'hold' },
+  { id: 'kick', name: '踢腳', hint: '企穩，踢高前面嗰隻腳，再放低。', kind: 'motion' },
+];
+const DEMO_MS = 2800;
+const COUNT_MS = 3000;
+const HOLD_MS = 2500;
+const LIVE_MAX_MS = 15000;
+const PASS_SHOW_MS = 1400;
+const ARC = 2 * Math.PI * 52;
+
+function skeleton(o = {}) {
+  const L = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.55, z: 0, visibility: 0.99 }));
+  const put = (i, sx, sy) => {
+    L[i] = { x: state.mirror ? 1 - sx : sx, y: sy, z: 0, visibility: 0.99 };
+  };
+  const hipY = o.hipY ?? 0.55;
+  const shY = o.shY ?? 0.38;
+  put(0, 0.50, o.noseY ?? 0.16);
+  put(7, 0.46, 0.18); put(8, 0.54, 0.18);
+  put(11, 0.40, shY); put(12, 0.60, shY);
+  put(23, 0.44, hipY); put(24, 0.56, hipY);
+  const arm = (side, elev, bend) => {
+    const shx = side === 'L' ? 0.40 : 0.60;
+    const dir = side === 'L' ? (Math.PI / 2 + elev) : (Math.PI / 2 - elev);
+    const ex = shx + Math.cos(dir) * 0.12;
+    const ey = shY + Math.sin(dir) * 0.12;
+    const fdir = dir + (side === 'L' ? bend : -bend);
+    const wx = ex + Math.cos(fdir) * 0.12;
+    const wy = ey + Math.sin(fdir) * 0.12;
+    if (side === 'L') { put(13, ex, ey); put(15, wx, wy); }
+    else { put(14, ex, ey); put(16, wx, wy); }
+  };
+  arm('L', o.eL ?? 0.9, o.bL ?? 0.2);
+  arm('R', o.eR ?? 0.9, o.bR ?? 0.2);
+  const leg = (side, thigh, lift) => {
+    const hx = side === 'L' ? 0.44 : 0.56;
+    const dir = Math.PI / 2 - thigh;
+    const len = o.leg ?? 0.42;
+    const kx = hx + Math.cos(dir) * len * 0.55;
+    const ky = hipY + Math.sin(dir) * len * 0.55;
+    const ax = kx;
+    const ay = ky + len * 0.45 - (lift || 0);
+    if (side === 'L') { put(25, kx, ky); put(27, ax, ay); }
+    else { put(26, kx, ky); put(28, ax, ay); }
+  };
+  leg('L', o.tL ?? -0.35, o.liftL ?? 0);
+  leg('R', o.tR ?? 0.4, o.liftR ?? 0);
+  return L;
+}
+
+const game = {
+  level: 0, phase: 'demo', phaseStart: 0, liveStart: 0,
+  holdStart: 0, samples: [], best: null, result: null, shownCount: 0,
+};
+
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function near(v, target, tol) { return clamp01(1 - Math.abs(v - target) / tol); }
+function atLeast(v, min, span) { return clamp01((v - min) / span); }
+function atMost(v, max, span) { return clamp01((max - v) / span); }
+
+function worldElev(world, shoulder, wrist) {
+  if (!world || !world[shoulder] || !world[wrist]) return null;
+  const dx = world[wrist].x - world[shoulder].x;
+  const dy = world[wrist].y - world[shoulder].y;
+  return Math.atan2(Math.abs(dx), -dy);
+}
+
+function poseAngles() {
+  const elevR = puppet.arms.R.elev;
+  const elevL = puppet.arms.L.elev;
+  const world = state.lastWorld;
+  if (!world) return { elevR, elevL };
+  const personRight = state.mirror;
+  const rSh = personRight ? 12 : 11;
+  const rWr = personRight ? 16 : 15;
+  const lSh = personRight ? 11 : 12;
+  const lWr = personRight ? 15 : 16;
+  const wR = worldElev(world, rSh, rWr);
+  const wL = worldElev(world, lSh, lWr);
+  return {
+    elevR: wR == null ? elevR : elevR * 0.5 + wR * 0.5,
+    elevL: wL == null ? elevL : elevL * 0.5 + wL * 0.5,
+  };
+}
+
+function basePose(extra) {
+  return Object.assign({
+    elevL: 1.22, bendL: 0.49, elevR: 1.22, bendR: 0.49,
+    torso: 0, head: 0,
+    thighL: -0.53, thighR: 0.68, kneeL: 0.87, kneeR: 0.84,
+    liftL: 0, liftR: 0.02, squat: 0.12,
+  }, extra || {});
+}
+const CLIPS = {
+  stand: { name: '站立', dur: 3.2, frames: [basePose({ elevR: 1.15, elevL: 1.18 }), basePose(), basePose({ elevR: 1.28, elevL: 1.24 })] },
+  raise: { name: '舉劍', dur: 3.2, frames: [basePose({ elevR: 2.55, bendR: 0.5, elevL: 1.25 }), basePose({ elevR: 2.69, bendR: 0.54, elevL: 1.29 }), basePose({ elevR: 2.58, bendR: 0.48, elevL: 1.26 })] },
+  swing: { name: '揮劍', dur: 2.4, frames: [basePose({ elevR: 2.65, bendR: 0.45, elevL: 1.25 }), basePose({ elevR: 1.05, bendR: 0.55, torso: 0.25, elevL: 1.2 }), basePose({ elevR: 2.6, bendR: 0.42, elevL: 1.25 })] },
+  squat: { name: '蹲下', dur: 3.4, frames: [basePose({ squat: 0.88, thighL: -0.74, thighR: 1.05, kneeL: 1.4, kneeR: 1.4, elevL: 1.4, elevR: 1.35 }), basePose({ squat: 1, thighL: -0.78, thighR: 1.15, kneeL: 1.5, kneeR: 1.5, elevL: 1.45, elevR: 1.39 }), basePose({ squat: 0.9, thighL: -0.76, thighR: 1.08, kneeL: 1.45, kneeR: 1.45, elevL: 1.42, elevR: 1.36 })] },
+  oneleg: { name: '單腳站位', dur: 3.4, frames: [basePose({ liftL: 0.92, thighL: 1.05, thighR: 0.85, kneeL: 1.4, kneeR: 1.25, squat: 0.8, elevL: 1.4, elevR: 1.28 }), basePose({ liftL: 1, thighL: 1.15, thighR: 0.89, kneeL: 1.5, kneeR: 1.29, squat: 0.86, elevL: 1.45, elevR: 1.32 }), basePose({ liftL: 0.94, thighL: 1.08, thighR: 0.86, kneeL: 1.42, kneeR: 1.26, squat: 0.82, elevL: 1.4, elevR: 1.3 })] },
+  kick: { name: '踢腳', dur: 2.4, frames: [basePose(), basePose({ liftR: 1, thighR: 1.15, thighL: -0.73, kneeR: 1.5, kneeL: 1.26, squat: 0.84, elevR: 1.42, elevL: 1.42 }), basePose()] },
+};
+const LOOPS = {
+  raise: ['raise'],
+  swing: ['swing'],
+  squat: ['squat'],
+  stand: ['stand'],
+  oneleg: ['oneleg'],
+  kick: ['kick'],
+};
+const demo = { t: 0, last: 0, level: -1, pose: basePose(), clip: '站立', hold: '' };
+
+function lerpPose(a, b, t) {
+  const out = {};
+  for (const k of Object.keys(a)) out[k] = a[k] + (b[k] - a[k]) * t;
+  return out;
+}
+function tickDemo(now) {
+  if (demo.level !== game.level) {
+    demo.level = game.level;
+    demo.t = 0;
+    demo.hold = '';
+  }
+  const loop = LOOPS[LEVELS[game.level].id];
+  const total = loop.reduce((s, name) => s + CLIPS[name].dur, 0);
+  const dt = demo.last ? Math.min(0.05, (now - demo.last) / 1000) : 0.016;
+  demo.last = now;
+  if (!demo.hold) demo.t = (demo.t + dt) % total;
+  let acc = 0;
+  let clip = CLIPS[loop[0]];
+  let local = 0;
+  const clock = demo.hold ? 0 : demo.t;
+  const names = demo.hold ? [demo.hold] : loop;
+  const span = demo.hold ? CLIPS[demo.hold].dur : total;
+  const at = demo.hold ? Math.min(CLIPS[demo.hold].dur * 0.5, CLIPS[demo.hold].dur - 0.05) : clock;
+  if (!demo.hold) {
+    for (const name of names) {
+      const c = CLIPS[name];
+      if (at < acc + c.dur) { clip = c; local = at - acc; break; }
+      acc += c.dur;
+    }
+  } else {
+    clip = CLIPS[demo.hold];
+    local = at;
+  }
+  demo.clip = clip.name;
+  const frames = clip.frames;
+  if (frames.length === 1) demo.pose = frames[0];
+  else {
+    const x = Math.min(0.999, local / clip.dur) * (frames.length - 1);
+    const i = Math.min(frames.length - 2, Math.floor(x));
+    const f = x - i;
+    const s = f * f * (3 - 2 * f);
+    demo.pose = lerpPose(frames[i], frames[i + 1], s);
+  }
+  applyPose(demoNodes, demo.pose);
+  const chip = $('demoChip');
+  if (chip) chip.textContent = `示範：${LEVELS[game.level].name} · ${demo.clip}`;
+  void span;
+}
+
+const HINTS = {
+  elevR: ['握劍嗰隻手再舉高一點', '握劍嗰隻手可以放低少少'],
+  elevL: ['另一隻手再打開一點', '另一隻手可以放低少少'],
+  bendR: ['握劍嗰隻手肘再彎一點', '握劍嗰隻手肘伸直少少'],
+  bendL: ['另一隻手肘再彎一點', '另一隻手肘伸直少少'],
+  torso: ['身軀再前傾少少', '身軀企直少少'],
+  thighL: ['後面嗰隻腳再張開一點', '後面嗰隻腳收返少少'],
+  thighR: ['前面嗰隻腳再張開一點', '前面嗰隻腳收返少少'],
+  kneeL: ['後面嗰隻膝頭再彎一點', '後面嗰隻膝頭伸直少少'],
+  kneeR: ['前面嗰隻膝頭再彎一點', '前面嗰隻膝頭伸直少少'],
+  liftL: ['後面嗰隻腳再提高一點', '後面嗰隻腳可以放低少少'],
+  liftR: ['前面嗰隻腳再提高一點', '前面嗰隻腳可以放低少少'],
+  squat: ['身體再蹲低一點', '身體可以企高少少'],
+};
+const COMPARE = [
+  ['elevL', 1.0, 0.6, 'arms'],
+  ['elevR', 1.5, 0.55, 'arms'],
+  ['bendL', 0.45, 0.75, 'arms'],
+  ['bendR', 0.55, 0.75, 'arms'],
+  ['torso', 0.7, 0.5, 'torso'],
+  ['thighL', 0.45, 0.6, 'legs'],
+  ['thighR', 0.45, 0.6, 'legs'],
+  ['kneeL', 0.4, 0.7, 'legs'],
+  ['kneeR', 0.4, 0.7, 'legs'],
+  ['liftL', 0.8, 0.35, 'legs'],
+  ['liftR', 0.8, 0.35, 'legs'],
+  ['squat', 1.0, 0.35, 'legs'],
+];
+
+function scorePose() {
+  const player = playerPose();
+  const ang = poseAngles();
+  player.elevL = ang.elevL;
+  player.elevR = ang.elevR;
+  const target = demo.pose || basePose();
+  const id = LEVELS[game.level].id;
+  const boost = {
+    raise: { elevR: 2.2 },
+    squat: { squat: 2.4, kneeL: 1.3, kneeR: 1.3 },
+    stand: { squat: 1.6, elevR: 1.6, liftL: 1.4, liftR: 1.4 },
+    oneleg: { liftL: 2.4 },
+  }[id] || {};
+  let wSum = 0;
+  let acc = 0;
+  const group = { arms: [0, 0], torso: [0, 0], legs: [0, 0] };
+  let worst = null;
+  for (const [key, w0, tol, g] of COMPARE) {
+    const w = w0 * (boost[key] || 1);
+    const sim = near(player[key], target[key], tol);
+    wSum += w;
+    acc += sim * w;
+    group[g][0] += sim * w;
+    group[g][1] += w;
+    const gap = target[key] - player[key];
+    const miss = Math.abs(gap) / tol;
+    if (!worst || miss > worst.miss) worst = { key, gap, miss };
+  }
+  let total = wSum ? (acc / wSum) * 100 : 0;
+  const sub = (g) => group[g][1] ? (group[g][0] / group[g][1]) * 100 : 100;
+  const gate = {
+    raise: (p) => p.elevR >= 2.15,
+    squat: (p) => p.squat >= 0.7 && p.liftL < 0.45 && p.liftR < 0.45,
+    stand: (p) => p.squat <= 0.4 && p.elevR <= 1.85 && p.liftL < 0.4 && p.liftR < 0.4,
+    oneleg: (p) => p.liftL >= 0.55,
+  }[id];
+  if (gate && !gate(player)) total = Math.min(total, 68);
+  let hint = worst && worst.miss > 0.35 && HINTS[worst.key]
+    ? HINTS[worst.key][worst.gap > 0 ? 0 : 1]
+    : '好接近呀，繼續穩住。';
+  return { arms: sub('arms'), torso: sub('torso'), legs: sub('legs'), total, hint };
+}
+
+const motion = { step: 0, t0: 0, last: 0 };
+function resetMotion() { motion.step = 0; motion.t0 = 0; motion.last = 0; }
+const MOTIONS = {
+  swing: [
+    { ok: (p) => p.elevR >= 2.2, partial: (p) => atLeast(p.elevR, 1.25, 1.2), hint: '握劍嗰隻手再舉高一點' },
+    { ok: (p) => p.elevR <= 1.4, partial: (p) => atMost(p.elevR, 2.45, 1.15), hint: '劍要揮低落去' },
+    { ok: (p) => p.elevR >= 2.15, partial: (p) => atLeast(p.elevR, 1.2, 1.15), hint: '揮完再舉高' },
+  ],
+  kick: [
+    { ok: (p) => p.liftR < 0.3 && p.liftL < 0.4 && p.squat < 0.45, partial: (p) => atMost(Math.max(p.liftR, p.squat), 0.95, 0.75), hint: '先企穩，再踢出前面嗰隻腳' },
+    { ok: (p) => p.liftR >= 0.55, partial: (p) => atLeast(p.liftR, 0.02, 0.6), hint: '前面嗰隻腳再踢高一點' },
+    { ok: (p) => p.liftR < 0.3 && p.squat < 0.55, partial: (p) => atMost(p.liftR, 0.95, 0.75), hint: '踢完隻腳放返落去' },
+  ],
+};
+function scoreMotion(player, now) {
+  const phases = MOTIONS[LEVELS[game.level].id];
+  if (motion.step >= phases.length) {
+    return { arms: 94, torso: 90, legs: 94, total: 94, hint: '好呀，動作做完喇！', motionDone: true };
+  }
+  if (motion.t0 && now - motion.t0 > 5000) resetMotion();
+  const phase = phases[motion.step];
+  const armed = !motion.last || now - motion.last >= 140;
+  if (armed && phase.ok(player)) {
+    if (!motion.t0) motion.t0 = now;
+    motion.last = now;
+    motion.step += 1;
+  }
+  if (motion.step >= phases.length) {
+    return { arms: 94, torso: 90, legs: 94, total: 94, hint: '好呀，動作做完喇！', motionDone: true };
+  }
+  const next = phases[motion.step];
+  const partial = next.partial(player);
+  const total = Math.min(74, (motion.step + partial * 0.85) / phases.length * 100);
+  const arms = LEVELS[game.level].id === 'swing' ? Math.max(total, partial * 100) : 80;
+  const legs = LEVELS[game.level].id === 'kick' ? Math.max(total, partial * 100) : 80;
+  return { arms, torso: 90, legs, total, hint: next.hint, motionDone: false };
+}
+
+function starsFor(score) {
+  if (score >= 90) return 3;
+  if (score >= 75) return 2;
+  if (score >= 60) return 1;
+  return 0;
+}
+function cheer(stars) {
+  if (stars >= 3) return '表現出色！繼續挑戰更高分！';
+  if (stars === 2) return '做得好！再穩一穩就更棒！';
+  if (stars === 1) return '有進步！睇清楚示範再試一次！';
+  return '未夠穩陣。跟住示範，慢慢做！';
+}
+
+function paintScore(s, fluency, seconds, settled) {
+  const total = s ? Math.round(s.total) : null;
+  $('scoreValue').textContent = total == null ? '—' : String(total);
+  const offset = total == null ? ARC : ARC * (1 - Math.max(0, Math.min(100, total)) / 100);
+  $('scoreArc').style.strokeDashoffset = String(offset);
+  const stars = total == null ? 0 : starsFor(total);
+  $('stars').textContent = '★★★'.slice(0, stars) + '☆☆☆'.slice(stars);
+  $('statAcc').textContent = total == null ? '—' : total + '%';
+  $('statFlu').textContent = fluency == null ? '—' : Math.round(fluency) + '%';
+  $('statTime').textContent = seconds == null ? '—' : seconds.toFixed(1) + ' 秒';
+  if (s) $('subs').textContent = `手臂 ${Math.round(s.arms)}　身軀 ${Math.round(s.torso)}　雙腳 ${Math.round(s.legs)}`;
+  if (settled) $('encourage').textContent = cheer(stars);
+}
+
+function showLevelChrome() {
+  const lv = LEVELS[game.level];
+  $('poseChip').textContent = (game.phase === 'demo' ? '示範：' : '') + lv.name;
+  $('levelLine').textContent = `第 ${game.level + 1} 關　${lv.name}`;
+  $('levelHint').textContent = lv.hint;
+  $('btnNext').textContent = (game.phase === 'complete' || game.level >= LEVELS.length - 1) ? '由頭再玩' : '下一關';
+}
+
+function showComplete() {
+  game.phase = 'complete';
+  $('countOverlay').hidden = true;
+  $('poseChip').textContent = '全部完成';
+  $('levelLine').textContent = '六個動作都完成喇！';
+  $('levelHint').textContent = '由舉劍再練一次。';
+  $('encourage').textContent = '全套練成！撳「由頭再玩」再來一次。';
+  $('btnNext').textContent = '由頭再玩';
+}
+
+function beginLevel(i) {
+  if (i >= LEVELS.length) { showComplete(); return; }
+  game.level = Math.max(0, i);
+  game.phase = 'demo';
+  game.phaseStart = performance.now();
+  game.holdStart = 0;
+  game.samples = [];
+  game.best = null;
+  game.result = null;
+  game.shownCount = 0;
+  game.smooth = null;
+  game.live = null;
+  game.hintShown = '';
+  demo.level = -1;
+  demo.hold = '';
+  resetMotion();
+  $('countOverlay').hidden = true;
+  showLevelChrome();
+  $('encourage').textContent = '睇住示範，跟住武將做。';
+  paintScore(null, null, null, false);
+}
+
+function jumpToLive(i) {
+  game.level = Math.max(0, Math.min(LEVELS.length - 1, i));
+  game.phase = 'live';
+  game.liveStart = performance.now();
+  game.phaseStart = game.liveStart;
+  game.holdStart = 0;
+  game.samples = [];
+  game.best = null;
+  game.result = null;
+  game.smooth = null;
+  game.live = null;
+  game.hintShown = '';
+  demo.hold = '';
+  demo.level = game.level;
+  resetMotion();
+  $('countOverlay').hidden = true;
+  showLevelChrome();
+  $('encourage').textContent = LEVELS[game.level].kind === 'motion'
+    ? '跟住示範做完個動作。'
+    : '開始啦！擺定個動作，穩住幾秒。';
+}
+
+function fluencyOf(samples) {
+  if (samples.length < 4) return 80;
+  let acc = 0;
+  for (let i = 1; i < samples.length; i++) acc += Math.abs(samples[i].total - samples[i - 1].total);
+  const jitter = acc / (samples.length - 1);
+  return Math.max(0, Math.min(100, 100 - jitter * 4));
+}
+
+function finishRound(source, now, passed) {
+  const samples = source.length ? source : (game.best ? [game.best] : []);
+  const mean = samples.reduce((s, x) => ({
+    total: s.total + x.total, arms: s.arms + x.arms, torso: s.torso + x.torso, legs: s.legs + x.legs,
+  }), { total: 0, arms: 0, torso: 0, legs: 0 });
+  const n = samples.length || 1;
+  const score = { total: mean.total / n, arms: mean.arms / n, torso: mean.torso / n, legs: mean.legs / n };
+  const fluency = fluencyOf(samples);
+  const seconds = (now - game.liveStart) / 1000;
+  const ok = !!passed && score.total >= 75;
+  game.result = { score, fluency, seconds, stars: starsFor(score.total), passed: ok };
+  game.phase = ok ? 'success' : 'result';
+  game.phaseStart = now;
+  $('countOverlay').hidden = true;
+  showLevelChrome();
+  paintScore(score, fluency, seconds, true);
+  if (ok) {
+    $('encourage').textContent = game.level >= LEVELS.length - 1
+      ? '做到喇！'
+      : '做到喇！準備下一個動作。';
+  }
+}
+
+function gameTick(now) {
+  tickDemo(now);
+  if (game.phase === 'demo') {
+    if (now - game.phaseStart >= DEMO_MS) {
+      game.phase = 'countdown';
+      game.phaseStart = now;
+      game.shownCount = 0;
+      showLevelChrome();
+      $('countOverlay').hidden = false;
+    }
+  } else if (game.phase === 'countdown') {
+    const left = COUNT_MS - (now - game.phaseStart);
+    const n = Math.max(1, Math.ceil(left / 1000));
+    if (n !== game.shownCount) {
+      game.shownCount = n;
+      $('countNum').textContent = String(n);
+    }
+    $('countOverlay').hidden = false;
+    if (left <= 0) {
+      game.phase = 'live';
+      game.liveStart = now;
+      game.holdStart = 0;
+      game.samples = [];
+      game.best = null;
+      $('countOverlay').hidden = true;
+      showLevelChrome();
+      resetMotion();
+      $('encourage').textContent = LEVELS[game.level].kind === 'motion'
+        ? '跟住示範做完個動作。'
+        : '開始啦！擺定個動作，穩住幾秒。';
+    }
+  } else if (game.phase === 'live') {
+    const motionLevel = LEVELS[game.level].kind === 'motion';
+    const raw = motionLevel ? scoreMotion(playerPose(), now) : scorePose();
+    game.smooth = game.smooth == null ? raw.total : game.smooth * 0.8 + raw.total * 0.2;
+    const s = Object.assign({}, raw, { total: motionLevel && raw.motionDone ? raw.total : game.smooth });
+    if (raw.hint !== game.hintCandidate) {
+      game.hintCandidate = raw.hint;
+      game.hintSince = now;
+    }
+    if (!game.hintShown || now - (game.hintSince || 0) > 420) game.hintShown = raw.hint;
+    if (!game.best || s.total > game.best.total) game.best = s;
+    game.live = s;
+    paintScore(s, null, (now - game.liveStart) / 1000, false);
+    if (motionLevel) {
+      if (raw.motionDone && raw.total >= 75) finishRound([raw], now, true);
+      else if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
+    } else if (s.total >= 75) {
+      if (!game.holdStart) game.holdStart = now;
+      game.samples.push(s);
+      const held = (now - game.holdStart) / 1000;
+      $('encourage').textContent = `穩住！再保持 ${Math.max(0, (HOLD_MS / 1000 - held)).toFixed(1)} 秒。`;
+      if (now - game.holdStart >= HOLD_MS) finishRound(game.samples, now, true);
+    } else {
+      if (s.total < 68) {
+        game.holdStart = 0;
+        game.samples = [];
+      }
+      if (now - game.liveStart > 400) $('encourage').textContent = game.hintShown || raw.hint;
+    }
+    if (game.phase === 'live' && now - game.liveStart >= LIVE_MAX_MS) finishRound(game.best ? [game.best] : [], now, false);
+  } else if (game.phase === 'success') {
+    if (now - game.phaseStart >= PASS_SHOW_MS) {
+      if (game.level >= LEVELS.length - 1) showComplete();
+      else beginLevel(game.level + 1);
+    }
+  }
+}
+
+function loop() {
+  state.rafId = requestAnimationFrame(loop);
+  const now = performance.now();
+  if (state.camStatus === 'on' || state.useInject) {
+    if (state.useInject) {
+      if (state.injected) handleResult({ landmarks: [state.injected], worldLandmarks: state.injectedWorld ? [state.injectedWorld] : [] }, now);
+      else handleResult({ landmarks: [] }, now);
+      state.frameCount++;
+    } else {
+      const lm = state.landmarker;
+      if (lm && video.readyState >= 2 && !video.paused && video.videoWidth > 0) {
+        const t = video.currentTime;
+        if (t !== state.lastVideoTime) {
+          state.lastVideoTime = t;
+          const t0 = performance.now();
+          let result = null;
+          try { result = lm.detectForVideo(video, nextTimestamp()); state.detectErrors = 0; }
+          catch (e) { state.detectErrors++; if (state.detectErrors >= 3) fallbackToCPU(); }
+          if (result) {
+            state.inferMs = state.inferMs ? state.inferMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
+            handleResult(result, now);
+            state.frameCount++;
+          }
+        }
+      }
+      if (state.hasSkeleton && now - state.lastResultAt > STALE_MS) {
+        clearSkeleton(); updatePersonUI(false); drivePuppet(null, null, now);
+      }
+    }
+    if (now - state.fpsWindowStart >= 1000) {
+      state.fps = (state.frameCount * 1000) / (now - state.fpsWindowStart);
+      state.frameCount = 0; state.fpsWindowStart = now;
+      const el = $('stFps');
+      el.textContent = (state.landmarker || state.useInject) ? state.fps.toFixed(1) : '—';
+    }
+  } else drivePuppet(null, null, now);
+  renderPuppet();
+  gameTick(now);
+}
+
+$('btnStart').onclick = () => startCamera();
+$('btnStop').onclick = () => stopCamera(false);
+$('btnMirror').onclick = () => { state.mirror = !state.mirror; state.mirrorTouched = true; updateMirrorUI(); };
+$('btnSwitch').onclick = () => switchCamera();
+$('btnRestart').onclick = () => restartAll();
+$('btnErrRestart').onclick = () => restartAll();
+$('btnMode').onclick = () => setMode(state.mode === 'formal' ? 'debug' : 'formal');
+$('btnRetry').onclick = () => beginLevel(game.level);
+$('btnNext').onclick = () => {
+  if (game.phase === 'complete' || game.level >= LEVELS.length - 1) beginLevel(0);
+  else beginLevel(game.level + 1);
+};
+updateMirrorUI(); setCamStatus('off'); setModelStatus('idle'); setMode('formal'); layoutCanvases();
+$('banner').hidden = true;
+beginLevel(0);
+const initProblem = environmentProblem();
+if (initProblem) showError(...initProblem); else loadModel().catch(() => {});
+startLoop();
+if (new URLSearchParams(location.search).has('autostart')) startCamera();
+
+function liveTracks() {
+  return state.stream ? state.stream.getTracks().filter((t) => t.readyState === 'live').length : 0;
+}
+window.__puppet = {
+  snapshot: () => {
+    const cam = $('camPanel').getBoundingClientRect();
+    const videoStyle = getComputedStyle($('camPanel'));
+    const formal = state.mode === 'formal';
+    return {
+      mode: state.mode, mirror: state.mirror, facing: puppet.facing,
+      personDetected: state.personDetected, camStatus: state.camStatus,
+      modelStatus: state.modelStatus, delegate: state.delegate,
+      fps: state.fps, usable: state.usable, confidence: state.confidence,
+      hasSkeleton: state.hasSkeleton, liveTracks: liveTracks(),
+      cameraVisible: !formal && videoStyle.opacity !== '0' && cam.width > 40 && cam.height > 40,
+      parts: rig.querySelectorAll('img').length,
+      cape: !!document.getElementById('j-cape'),
+      game: {
+        level: game.level,
+        name: LEVELS[game.level].name,
+        phase: game.phase,
+        score: game.phase === 'live' ? (game.live || null) : (game.result ? game.result.score : null),
+        stars: game.result ? game.result.stars : null,
+        fluency: game.result ? game.result.fluency : null,
+        seconds: game.result ? game.result.seconds : null,
+        passed: game.result ? !!game.result.passed : false,
+        kind: LEVELS[game.level].kind,
+        message: game.phase === 'complete'
+          ? '全套練成！撳「由頭再玩」再來一次。'
+          : (game.phase === 'result' || game.phase === 'success')
+            ? (game.result && game.result.passed
+              ? (game.level >= LEVELS.length - 1 ? '做到喇！' : '做到喇！準備下一個動作。')
+              : cheer(game.result.stars))
+            : (game.hintShown || null),
+        hint: game.hintShown || null,
+        demoClip: demo.clip,
+        demoPose: { elevR: demo.pose.elevR, elevL: demo.pose.elevL, squat: demo.pose.squat, liftL: demo.pose.liftL },
+        offsetX: clamp(puppet.sway, -0.1, 0.1),
+        offsetY: clamp(puppet.stageY, -0.05, 0.05),
+      },
+      joints: {
+        torso: puppet.torso.display, head: puppet.head.display, squat: puppet.squat,
+        elevL: puppet.arms.L.elev, elevR: puppet.arms.R.elev,
+        bendL: puppet.arms.L.bend, bendR: puppet.arms.R.bend,
+        kneeL: puppet.legs.L.knee, kneeR: puppet.legs.R.knee,
+        thighL: puppet.legs.L.thigh, thighR: puppet.legs.R.thigh,
+        liftL: puppet.legs.L.lift, liftR: puppet.legs.R.lift,
+      },
+    };
+  },
+  inject(landmarks, world) {
+    state.useInject = true; state.injected = landmarks; state.injectedWorld = world || null;
+    state.lastWorld = world || null;
+    if (!state.running) startLoop();
+  },
+  clearInject() { state.useInject = false; state.injected = null; state.injectedWorld = null; state.lastWorld = null; },
+  skeleton,
+  beginLevel,
+  jumpToLive,
+  seekDemo(name) { demo.hold = name; demo.level = game.level; },
+  releaseDemo() { demo.hold = ''; },
+};
+</script>
+</body>
+</html>
