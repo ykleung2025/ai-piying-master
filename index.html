@@ -52,13 +52,17 @@
   .btn:focus-visible { outline: 4px solid var(--blue); outline-offset: 2px; }
   .mode-chip { font-weight: 800; color: #2b1a00; background: var(--gold); border-radius: 999px; padding: 8px 12px; }
   .layout { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-content: stretch; align-items: stretch; }
-  .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
+  .side {
+    display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden;
+  }
   .main-fit { min-width: 0; min-height: 0; height: 100%; display: grid; }
   #puppetStage { width: 100%; height: 100%; aspect-ratio: auto; }
-  #demoStage { flex: 1 1 auto; width: 100%; height: auto; min-height: 0; aspect-ratio: auto; }
+  #demoStage { width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; }
   #demoStage .pose-chip {
-    font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 1.2; padding: 8px 16px; top: 14px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: clamp(0.72rem, 1.15vw, 0.92rem); line-height: 1.15; padding: 2px 8px;
+    top: 6px; left: 8px; right: auto; transform: none; border-width: 2px;
+    max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .stage {
     position: relative; container-type: size; min-width: 0; overflow: hidden;
@@ -89,15 +93,19 @@
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
   .cam-panel {
-    display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px;
-    width: 100%; min-width: 0; min-height: 0; position: static; opacity: 1;
+    display: flex; flex-direction: column; gap: 0;
+    width: 100%; height: 100%; min-width: 0; min-height: 0; position: relative; opacity: 1;
     pointer-events: auto; z-index: auto; overflow: hidden;
   }
   .cam-stage {
-    position: relative; flex: 0 0 auto; width: 100%; aspect-ratio: 16 / 9; height: auto;
-    min-height: 108px; background: #111; border-radius: 12px; overflow: hidden; border: 2px solid var(--line);
+    position: relative; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0;
+    aspect-ratio: auto; background: #111; border-radius: 12px; overflow: hidden; border: 2px solid var(--line);
   }
-  .joints { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 16vh; overflow: auto; }
+  .joints {
+    display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+    position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 2;
+    max-height: 46%; overflow: auto; background: rgba(20,12,8,.84); border-radius: 8px; padding: 4px;
+  }
   body.show-joints .joints { display: grid; }
   .layer { position: absolute; transform-origin: center center; }
   .layer.mirrored { transform: scaleX(-1); }
@@ -185,7 +193,7 @@
   }
   @media (max-width: 1100px) {
     .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-    #puppetStage, #demoStage { width: 100%; height: 100%; }
+    #puppetStage { width: 100%; height: 100%; }
   }
   @media (max-width: 680px) {
     .layout { grid-template-columns: minmax(0, 1fr); }
@@ -284,7 +292,7 @@
       <section class="stage" id="demoStage" aria-label="示範皮影">
         <img class="stage-backdrop" src="stage-backdrop-16x9.jpg" alt="">
         <div class="puppet-rig" id="demoRig"></div>
-        <div class="pose-chip" id="demoChip">示範：站立</div>
+        <div class="pose-chip" id="demoChip">示範：舉劍</div>
       </section>
       <div class="cam-panel" id="camPanel" aria-label="鏡頭同骨架">
         <div class="cam-stage"><div class="layer" id="layer">
@@ -297,9 +305,9 @@
       <section class="score-card" id="scoreCard" aria-label="挑戰評分">
         <div class="score-top">
           <h2>挑戰評分</h2>
-          <div class="level-line" id="levelLine">第 1 關　站立</div>
+          <div class="level-line" id="levelLine">第 1 關　舉劍</div>
         </div>
-        <p class="level-hint" id="levelHint">企直，雙腳踩實。我哋會記住你嘅身高。</p>
+        <p class="level-hint" id="levelHint">舉起任何一隻手，企穩。</p>
         <div class="score-mid">
           <div class="gauge" aria-hidden="true">
             <svg viewBox="0 0 120 120">
@@ -1352,6 +1360,23 @@ const nodes = buildWarrior(rig, '');
 const demoNodes = buildWarrior(demoRig, 'demo-');
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
+function applyDemoPose(pose) {
+  applyPose(demoNodes, pose);
+  const squatting = LEVELS[game.level] && LEVELS[game.level].id === 'squat';
+  if (!squatting) {
+    demoRig.style.marginTop = '0px';
+    return;
+  }
+  const squat = Math.max(0, Math.min(1, pose.squat || 0));
+  const tFront = 90 - 0.62 * DEG;
+  const tBack = 90 - (-0.5) * DEG;
+  spin(demoNodes.thighF, tFront - squat * 6 - BASE.thighFront);
+  spin(demoNodes.thighB, tBack + squat * 6 - BASE.thighBack);
+  spin(demoNodes.shinF, (90 + squat * 46) - BASE.shinFront);
+  spin(demoNodes.shinB, (90 - squat * 40) - BASE.shinBack);
+  demoRig.style.marginTop = (squat * 78) + 'px';
+}
+
 function applyPose(n, p) {
   const bow = Math.max(0, p.torso) * DEG;
   spin(n.torso, bow * 0.85);
@@ -1409,7 +1434,6 @@ function startLoop() {
   state.rafId = requestAnimationFrame(loop);
 }
 const LEVELS = [
-  { id: 'stand', name: '站立', hint: '企直，雙腳踩實。我哋會記住你嘅身高。', kind: 'hold' },
   { id: 'raise', name: '舉劍', hint: '舉起任何一隻手，企穩。', kind: 'hold' },
   { id: 'swing', name: '揮劍', hint: '手舉高，揮低，再舉高。', kind: 'motion' },
   { id: 'squat', name: '蹲下', hint: '比企直嗰陣再蹲低一截。', kind: 'hold' },
@@ -1528,10 +1552,9 @@ function basePose(extra) {
   }, extra || {});
 }
 const CLIPS = {
-  stand: { name: '站立', dur: 3.2, frames: [basePose({ elevR: 1.15, elevL: 1.18 }), basePose(), basePose({ elevR: 1.28, elevL: 1.24 })] },
   raise: { name: '舉劍', dur: 3.2, frames: [basePose({ elevR: 2.55, bendR: 0.5, elevL: 1.25 }), basePose({ elevR: 2.69, bendR: 0.54, elevL: 1.29 }), basePose({ elevR: 2.58, bendR: 0.48, elevL: 1.26 })] },
   swing: { name: '揮劍', dur: 2.4, frames: [basePose({ elevR: 2.65, bendR: 0.45, elevL: 1.25 }), basePose({ elevR: 1.05, bendR: 0.55, torso: 0.25, elevL: 1.2 }), basePose({ elevR: 2.6, bendR: 0.42, elevL: 1.25 })] },
-  squat: { name: '蹲下', dur: 3.4, frames: [basePose({ squat: 0.88, thighL: -0.74, thighR: 1.05, kneeL: 1.4, kneeR: 1.4, elevL: 1.4, elevR: 1.35 }), basePose({ squat: 1, thighL: -0.78, thighR: 1.15, kneeL: 1.5, kneeR: 1.5, elevL: 1.45, elevR: 1.39 }), basePose({ squat: 0.9, thighL: -0.76, thighR: 1.08, kneeL: 1.45, kneeR: 1.45, elevL: 1.42, elevR: 1.36 })] },
+  squat: { name: '蹲下', dur: 3.4, frames: [basePose({ squat: 0.2, thighL: -0.5, thighR: 0.62, kneeL: 0.95, kneeR: 0.92 }), basePose({ squat: 0.95, thighL: -0.48, thighR: 0.58, kneeL: 1.55, kneeR: 1.5 }), basePose({ squat: 0.72, thighL: -0.5, thighR: 0.6, kneeL: 1.35, kneeR: 1.32 })] },
   oneleg: { name: '單腳站位', dur: 3.4, frames: [basePose({ liftL: 0.92, thighL: 1.05, thighR: 0.85, kneeL: 1.4, kneeR: 1.25, squat: 0.8, elevL: 1.4, elevR: 1.28 }), basePose({ liftL: 1, thighL: 1.15, thighR: 0.89, kneeL: 1.5, kneeR: 1.29, squat: 0.86, elevL: 1.45, elevR: 1.32 }), basePose({ liftL: 0.94, thighL: 1.08, thighR: 0.86, kneeL: 1.42, kneeR: 1.26, squat: 0.82, elevL: 1.4, elevR: 1.3 })] },
   kick: { name: '踢腳', dur: 2.4, frames: [basePose(), basePose({ liftR: 1, thighR: 1.15, thighL: -0.73, kneeR: 1.5, kneeL: 1.26, squat: 0.84, elevR: 1.42, elevL: 1.42 }), basePose()] },
 };
@@ -1539,11 +1562,10 @@ const LOOPS = {
   raise: ['raise'],
   swing: ['swing'],
   squat: ['squat'],
-  stand: ['stand'],
   oneleg: ['oneleg'],
   kick: ['kick'],
 };
-const demo = { t: 0, last: 0, level: -1, pose: basePose(), clip: '站立', hold: '' };
+const demo = { t: 0, last: 0, level: -1, pose: basePose(), clip: '舉劍', hold: '' };
 
 function lerpPose(a, b, t) {
   const out = {};
@@ -1588,9 +1610,9 @@ function tickDemo(now) {
     const s = f * f * (3 - 2 * f);
     demo.pose = lerpPose(frames[i], frames[i + 1], s);
   }
-  applyPose(demoNodes, demo.pose);
+  applyDemoPose(demo.pose);
   const chip = $('demoChip');
-  if (chip) chip.textContent = `示範：${LEVELS[game.level].name} · ${demo.clip}`;
+  if (chip) chip.textContent = `示範：${LEVELS[game.level].name}`;
   void span;
 }
 
@@ -1608,28 +1630,14 @@ function rememberBody() {
   if (ratio > game.baseLegRatio) game.baseLegRatio += (ratio - game.baseLegRatio) * 0.25;
   if (hipY < game.baseHipY) game.baseHipY += (hipY - game.baseHipY) * 0.25;
 }
-function noteExtendedPose() {
-  if (game.baseLegRatio != null) return;
-  const ratio = puppet.legRatio;
-  const hipY = puppet.hipY;
-  if (!(ratio > 0.35) || !(hipY > 0.05 && hipY < 0.98)) return;
-  if (game.peakLegRatio == null || ratio > game.peakLegRatio) {
-    game.peakLegRatio = ratio;
-    game.peakHipY = hipY;
-  }
+function standingEnough(player) {
+  const lift = Math.max(player.liftL || 0, player.liftR || 0);
+  const knee = Math.max(player.kneeL || 0, player.kneeR || 0);
+  return lift < 0.2 && knee < 1.15;
 }
-function scoreStand(arm, lift, torso) {
-  const feetDown = atMost(lift, 0.12, 0.12);
-  const armsDown = atMost(arm, 2.05, 1.15);
-  const tall = atMost(Math.abs(torso), 0.55, 0.55);
-  const total = (feetDown * 0.5 + armsDown * 0.25 + tall * 0.25) * 100;
-  let hint = '企直，雙腳踩實。';
-  if (feetDown < 0.7) hint = '雙腳放返落地。';
-  else if (tall < 0.55) hint = '身軀企直少少。';
-  else if (armsDown < 0.55) hint = '雙手可以放低少少。';
-  else hint = '好呀，企穩，我記住你嘅身高。';
-  if (total >= 75) rememberBody();
-  return { arms: armsDown * 100, torso: tall * 100, legs: feetDown * 100, total, hint };
+function quietCalibrate() {
+  if (!standingEnough(playerPose())) return;
+  rememberBody();
 }
 function scoreRaise(arm) {
   const pts = atLeast(arm, 1.65, 0.6) * 100;
@@ -1637,13 +1645,13 @@ function scoreRaise(arm) {
   return { arms: pts, torso: pts, legs: pts, total: pts, hint };
 }
 function scoreSquat() {
-  noteExtendedPose();
+  quietCalibrate();
   const ratio = puppet.legRatio;
   const hipY = puppet.hipY;
   const baseR = game.baseLegRatio != null ? game.baseLegRatio : game.peakLegRatio;
   const baseH = game.baseHipY != null ? game.baseHipY : game.peakHipY;
   if (!(baseR > 0.35) || !(baseH > 0.05) || !(ratio > 0) || !(hipY > 0)) {
-    return { arms: 70, torso: 40, legs: 40, total: 40, hint: '先企直做站立，等我記住你嘅身高。' };
+    return { arms: 70, torso: 40, legs: 40, total: 40, hint: '企直一下，等我記住你嘅身高。' };
   }
   const legDrop = (baseR - ratio) / baseR;
   const hipLower = hipY > baseH + 0.008;
@@ -1671,7 +1679,6 @@ function scorePose() {
   const id = LEVELS[game.level].id;
   const arm = Math.max(player.elevL, player.elevR);
   const lift = Math.max(player.liftL, player.liftR);
-  if (id === 'stand') return scoreStand(arm, lift, player.torso);
   if (id === 'raise') return scoreRaise(arm);
   if (id === 'squat') return scoreSquat();
   if (id === 'oneleg') return scoreOneLeg(lift);
@@ -1839,8 +1846,8 @@ function showComplete() {
   game.phase = 'complete';
   $('countOverlay').hidden = true;
   $('poseChip').textContent = '全部完成';
-  $('levelLine').textContent = game.halfBody ? '上半身動作完成喇！' : '六個動作都完成喇！';
-  $('levelHint').textContent = '由站立再練一次。';
+  $('levelLine').textContent = game.halfBody ? '上半身動作完成喇！' : '五個動作都完成喇！';
+  $('levelHint').textContent = '由舉劍再練一次。';
   $('encourage').textContent = '全套練成！撳「由頭再玩」再來一次。';
   setKidLabel('btnNext', '由頭再玩');
   speak('全部做完喇，好叻呀！');
@@ -1863,7 +1870,7 @@ function beginLevel(i) {
   game.clockNow = performance.now();
   game.charge = 0;
   game.chargeAt = 0;
-  if (LEVELS[game.level].id === 'stand') {
+  if (n === 0) {
     game.baseLegRatio = null;
     game.baseHipY = null;
     game.baseN = 0;
@@ -1941,7 +1948,7 @@ function finishRound(source, now, passed) {
       ? '做到喇！'
       : '做到喇！準備下一個動作。';
     celebrate(stars);
-  }
+  } else speak(cheer(stars));
 }
 
 function stallGameClock(now) {
@@ -1968,6 +1975,7 @@ function gameTick(now) {
     return;
   }
   game.clockNow = now;
+  quietCalibrate();
   tickDemo(now);
   if (game.phase === 'demo') {
     if (now - game.phaseStart >= DEMO_MS) {
@@ -1982,7 +1990,13 @@ function gameTick(now) {
     const n = Math.max(1, Math.ceil(left / 1000));
     if (n !== game.shownCount) {
       game.shownCount = n;
-      $('countNum').textContent = String(n);
+      if (n <= 1) {
+        $('countNum').textContent = '開始';
+        speak('開始');
+      } else {
+        $('countNum').textContent = String(n);
+        speak(n === 2 ? '二' : '三');
+      }
       beep(n);
     }
     $('countOverlay').hidden = false;
@@ -2080,7 +2094,7 @@ function loop() {
 }
 
 const sound = { muted: false, ctx: null, lastCharge: 0, lastSpoken: '' };
-function unlockAudio() {
+function resumeAudio() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
@@ -2089,9 +2103,21 @@ function unlockAudio() {
     return sound.ctx;
   } catch (e) { return null; }
 }
+function unlockAudio() {
+  const ctx = resumeAudio();
+  const clip = voiceCache.get('count_go');
+  if (clip) {
+    clip.muted = true;
+    const played = clip.play();
+    const done = () => { clip.pause(); try { clip.currentTime = 0; } catch (e) {} clip.muted = false; };
+    if (played && played.then) played.then(done).catch(() => { clip.muted = false; });
+    else done();
+  }
+  return ctx;
+}
 function tone(freq, dur, type, gain) {
   if (sound.muted) return;
-  const ctx = unlockAudio();
+  const ctx = resumeAudio();
   if (!ctx) return;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
@@ -2118,7 +2144,7 @@ function ding() {
 }
 function applause() {
   if (sound.muted) return;
-  const ctx = unlockAudio();
+  const ctx = resumeAudio();
   if (!ctx) return;
   const dur = 0.75;
   const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
@@ -2137,21 +2163,69 @@ function applause() {
   src.connect(filter); filter.connect(g); g.connect(ctx.destination);
   src.start();
 }
+const VOICE_LINES = {
+  '舉高把劍呀！': 'raise',
+  '揮低把劍呀！': 'swing',
+  '蹲低少少呀！': 'squat',
+  '提起一隻腳呀！': 'oneleg',
+  '踢高一隻腳呀！': 'kick',
+  '三': 'count_3',
+  '二': 'count_2',
+  '開始': 'count_go',
+  '好叻呀，過關喇！': 'pass',
+  '全部做完喇，好叻呀！': 'complete',
+  '表現出色！繼續挑戰更高分！': 'cheer_3',
+  '做得好！再穩一穩就更棒！': 'cheer_2',
+  '有進步！睇清楚示範再試一次！': 'cheer_1',
+};
+const voiceCache = new Map();
+let voiceAudio = null;
+function preloadVoices() {
+  for (const key of new Set(Object.values(VOICE_LINES))) {
+    const clip = new Audio('audio/' + key + '.mp3');
+    clip.preload = 'auto';
+    voiceCache.set(key, clip);
+  }
+}
+function stopVoice() {
+  if (voiceAudio) {
+    voiceAudio.pause();
+    try { voiceAudio.currentTime = 0; } catch (e) {}
+  }
+  voiceAudio = null;
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+}
+function speakSynthesis(text) {
+  if (!window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-HK';
+  u.rate = 1.05;
+  u.pitch = 1.15;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+}
 function speak(text) {
-  if (sound.muted || !text || !window.speechSynthesis) return;
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'zh-HK';
-    u.rate = 1.05;
-    u.pitch = 1.15;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-    sound.lastSpoken = text;
-  } catch (e) {}
+  if (sound.muted || !text) return;
+  stopVoice();
+  sound.lastSpoken = text;
+  const key = VOICE_LINES[text];
+  if (!key) { speakSynthesis(text); return; }
+  const clip = voiceCache.get(key) || new Audio('audio/' + key + '.mp3');
+  voiceCache.set(key, clip);
+  voiceAudio = clip;
+  let fellBack = false;
+  const fallback = () => {
+    if (fellBack || sound.muted) return;
+    fellBack = true;
+    speakSynthesis(text);
+  };
+  clip.addEventListener('error', fallback, { once: true });
+  try { clip.currentTime = 0; } catch (e) {}
+  const played = clip.play();
+  if (played && played.catch) played.catch(fallback);
 }
 function cueAction() {
   const line = {
-    stand: '企直呀！',
     raise: '舉高把劍呀！',
     swing: '揮低把劍呀！',
     squat: '蹲低少少呀！',
@@ -2231,12 +2305,18 @@ function setTeacher(open) {
   document.body.classList.toggle('teacher-open', !!open);
   if (open) layoutCanvases();
 }
+function updateHalfButton() {
+  const b = $('btnHalf');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(!!game.halfBody));
+  b.textContent = game.halfBody ? '半身模式' : '全身模式';
+}
 function setHalfBody(on) {
   game.halfBody = !!on;
-  const b = $('btnHalf');
-  b.setAttribute('aria-pressed', String(game.halfBody));
-  b.textContent = game.halfBody ? '半身模式' : '全身模式';
-  if (game.halfBody && LEVELS[game.level] && skipsFeet(LEVELS[game.level].id)) beginLevel(game.level);
+  try { sessionStorage.setItem('piying-half-body', game.halfBody ? '1' : '0'); } catch (e) {}
+  updateHalfButton();
+  const current = LEVELS[game.level];
+  if (game.halfBody && current && skipsFeet(current.id)) beginLevel(0);
   else showLevelChrome();
 }
 function setMuted(on) {
@@ -2244,7 +2324,7 @@ function setMuted(on) {
   const b = $('btnMute');
   b.setAttribute('aria-pressed', String(sound.muted));
   b.textContent = sound.muted ? '聲效：關' : '聲效：開';
-  if (sound.muted && window.speechSynthesis) window.speechSynthesis.cancel();
+  if (sound.muted) stopVoice();
 }
 
 $('btnStart').onclick = () => { unlockAudio(); startCamera(); };
@@ -2267,6 +2347,9 @@ $('btnHalf').onclick = () => setHalfBody(!game.halfBody);
 $('btnMute').onclick = () => setMuted(!sound.muted);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTeacher(false); });
 updateMirrorUI(); setCamStatus('off'); setModelStatus('idle'); setMode('formal'); layoutCanvases();
+preloadVoices();
+try { game.halfBody = sessionStorage.getItem('piying-half-body') === '1'; } catch (e) {}
+updateHalfButton();
 $('banner').hidden = true;
 beginLevel(0);
 const initProblem = environmentProblem();
