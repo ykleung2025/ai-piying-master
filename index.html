@@ -73,7 +73,7 @@
   }
   .stage-backdrop {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: contain; object-position: center center;
+    object-fit: cover; object-position: center center;
     pointer-events: none; user-select: none; z-index: 0;
   }
   .puppet-rig {
@@ -98,15 +98,15 @@
   }
   body.show-joint-dots .joint-mark { display: block; }
   .banner {
-    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
     background: rgba(255,176,32,.94); color: #2b1a00; font-weight: 800;
-    padding: 8px 16px; border-radius: 999px; z-index: 3; pointer-events: none;
+    padding: 8px 16px; border-radius: 999px; z-index: 8; pointer-events: none;
     max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
   .mic-banner {
-    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
     background: rgba(255,176,32,.96); color: #2b1a00; font-weight: 800;
     padding: 8px 14px; border-radius: 16px; z-index: 4; pointer-events: none;
     max-width: calc(100% - 20px); text-align: center; line-height: 1.3;
@@ -151,10 +151,11 @@
   .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .3em; background: #777; }
   .dot.on { background: var(--green); } .dot.warn { background: #ffb020; } .dot.err { background: #ff6b57; }
   .pose-chip {
-    position: absolute; left: 50%; top: 28px; transform: translateX(-50%); z-index: 3;
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3;
     background: rgba(90, 28, 12, .92); color: #ffe7a3; border: 3px solid #e7b84a;
-    border-radius: 999px; padding: 10px 22px; font-weight: 900; font-size: clamp(1.4rem, 2.6vw, 2.2rem);
+    border-radius: 999px; padding: 4px 14px; font-weight: 900; font-size: clamp(0.95rem, 1.8vw, 1.35rem);
     pointer-events: none; max-width: calc(100% - 28px);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .count-overlay {
     position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
@@ -216,10 +217,6 @@
     .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
     #puppetStage { width: 100%; height: 100%; }
   }
-  @media (max-width: 680px) {
-    .layout { grid-template-columns: minmax(0, 1fr); }
-    .kid-bar { flex-direction: column; }
-  }
   .teacher-launch {
     min-height: 64px; min-width: 64px; padding: 10px 18px; border-radius: 18px;
     font-size: 1.25rem; background: #3a291d; color: #ffe7a3; border: 3px solid #f2b544;
@@ -253,7 +250,7 @@
   .teacher-card .corner-stats { position: static; max-width: none; flex-wrap: wrap; pointer-events: none; }
   .teacher-card .privacy { margin-top: 8px; }
   .edge-charge {
-    position: absolute; left: 10px; right: 10px; top: 8px; height: 22px; z-index: 4;
+    position: absolute; left: 10px; right: 10px; top: auto; bottom: 10px; height: 22px; z-index: 4;
     background: rgba(0,0,0,.55); border: 3px solid #ffe08a; border-radius: 999px; overflow: hidden;
   }
   .edge-charge[hidden] { display: none; }
@@ -286,6 +283,17 @@
   }
   .score-card .score-top { display: none; }
   .score-card .encourage { font-size: clamp(1rem, 1.8vw, 1.35rem); padding: 8px 10px; }
+  @media (max-width: 834px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(240px, 1.45fr) minmax(140px, 0.8fr);
+    }
+    .kid-bar { flex-direction: row; gap: 8px; }
+    .kid-btn {
+      min-height: 64px; max-height: 64px;
+      font-size: 1.05rem; border-radius: 16px; padding: 6px 8px; border-width: 3px;
+    }
+  }
 </style>
 </head>
 <body>
@@ -507,6 +515,7 @@ const state = {
   vision: null, webgl: null, lastVideoTime: -1, lastTimestamp: 0, lastResultAt: 0,
   hasSkeleton: false, personDetected: false, rawCount: 0, usable: 0, confidence: 0,
   fps: 0, inferMs: 0, frameCount: 0, fpsWindowStart: 0, detectErrors: 0,
+  absentSince: null, lastInferAt: 0,
   wakeLock: null, starting: false, mode: 'formal',
   useInject: false, injected: null, injectedWorld: null,
   micStatus: 'unknown',
@@ -627,6 +636,8 @@ function setCamStatus(s) {
   };
   const [t, d] = map[s];
   setStat('stCam', t, d);
+  if (s === 'on') state.absentSince = performance.now();
+  else if (s === 'off' || s === 'stopped' || s === 'error') state.absentSince = null;
   const on = s === 'on';
   $('btnStart').hidden = on;
   $('btnStart').disabled = on || s === 'starting';
@@ -867,7 +878,7 @@ function cameraErrorInfo(e) {
   return ['鏡頭無法啟動', (e && e.message) ? `錯誤：${e.message}` : '發生未知錯誤。', '請按「重新啟動」，或重新載入頁面。'];
 }
 function baseVideoConstraints() {
-  return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } };
+  return { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
 }
 function updateMicBanner() {
   const el = $('micBanner');
@@ -1148,6 +1159,8 @@ function drawSkeleton() {
 let lastPersonUI = null;
 function updatePersonUI(detected) {
   state.personDetected = detected;
+  if (detected) state.absentSince = null;
+  else if (state.absentSince == null && (state.camStatus === 'on' || state.useInject)) state.absentSince = performance.now();
   const usable = detected ? state.usable : 0;
   setStat('stKp', `${usable} / 33`);
   setStat('stConf', detected ? `${Math.round(state.confidence * 100)}%` : '—');
@@ -2401,20 +2414,32 @@ function gameTick(now) {
   }
 }
 
+const POWER_SAVE_AFTER_MS = 10000;
+const POWER_SAVE_GAP_MS = 200;
+function shouldInfer(now, absentSince, lastInferAt) {
+  const saving = absentSince != null && (now - absentSince) > POWER_SAVE_AFTER_MS;
+  if (!saving) return true;
+  return (now - lastInferAt) >= POWER_SAVE_GAP_MS;
+}
 function loop() {
   state.rafId = requestAnimationFrame(loop);
   const now = performance.now();
   if (state.camStatus === 'on' || state.useInject) {
+    const allowInfer = shouldInfer(now, state.absentSince, state.lastInferAt);
     if (state.useInject) {
-      if (state.injected) handleResult({ landmarks: [state.injected], worldLandmarks: state.injectedWorld ? [state.injectedWorld] : [] }, now);
-      else handleResult({ landmarks: [] }, now);
-      state.frameCount++;
+      if (allowInfer) {
+        state.lastInferAt = now;
+        if (state.injected) handleResult({ landmarks: [state.injected], worldLandmarks: state.injectedWorld ? [state.injectedWorld] : [] }, now);
+        else handleResult({ landmarks: [] }, now);
+        state.frameCount++;
+      }
     } else {
       const lm = state.landmarker;
       if (lm && video.readyState >= 2 && !video.paused && video.videoWidth > 0) {
         const t = video.currentTime;
-        if (t !== state.lastVideoTime) {
+        if (allowInfer && t !== state.lastVideoTime) {
           state.lastVideoTime = t;
+          state.lastInferAt = now;
           const t0 = performance.now();
           let result = null;
           try { result = lm.detectForVideo(video, nextTimestamp()); state.detectErrors = 0; }
@@ -2443,26 +2468,33 @@ function loop() {
 }
 
 const sound = { muted: false, ctx: null, lastCharge: 0, lastSpoken: '' };
+let audioUnlocked = false;
+let pendingVoice = '';
 function resumeAudio() {
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (!sound.ctx) sound.ctx = new Ctx();
+    if (!audioUnlocked || !sound.ctx) return null;
     if (sound.ctx.state === 'suspended') sound.ctx.resume();
     return sound.ctx;
   } catch (e) { return null; }
 }
 function unlockAudio() {
-  const ctx = resumeAudio();
-  if (ctx) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sound.ctx) sound.ctx = new Ctx();
+    audioUnlocked = true;
+    const ctx = sound.ctx;
+    if (ctx.state === 'suspended') ctx.resume();
     const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
     try { src.start(0); } catch (e) {}
-  }
-  loadVoices();
-  return ctx;
+    Promise.resolve(loadVoices()).then(() => {
+      if (pendingVoice && !sound.muted) playVoiceBuffer(pendingVoice);
+    }).catch(() => {});
+    return ctx;
+  } catch (e) { return null; }
 }
 function tone(freq, dur, type, gain) {
   if (sound.muted) return;
@@ -2528,69 +2560,73 @@ const VOICE_LINES = {
   '表現出色！繼續挑戰更高分！': 'cheer_3',
   '做得好！再穩一穩就更棒！': 'cheer_2',
   '有進步！睇清楚示範再試一次！': 'cheer_1',
+  '未夠穩陣。跟住示範，慢慢做！': 'cheer_1',
 };
 const voiceBuffers = new Map();
+const voiceRaw = new Map();
 let voiceSource = null;
 let voiceLoad = null;
-function loadVoices() {
-  const ctx = resumeAudio();
-  if (!ctx) return Promise.resolve();
-  if (voiceLoad) return voiceLoad;
+let voiceFetch = null;
+function fetchVoiceBytes() {
+  if (voiceFetch) return voiceFetch;
   const keys = [...new Set(Object.values(VOICE_LINES))];
-  voiceLoad = Promise.all(keys.map(async (key) => {
-    if (voiceBuffers.has(key)) return;
+  voiceFetch = Promise.all(keys.map(async (key) => {
+    if (voiceRaw.has(key) || voiceBuffers.has(key)) return;
     const res = await fetch('audio/' + key + '.mp3');
     if (!res.ok) throw new Error(key);
-    const raw = await res.arrayBuffer();
-    const audio = await ctx.decodeAudioData(raw.slice(0));
-    voiceBuffers.set(key, audio);
-  })).catch(() => { voiceLoad = null; });
+    voiceRaw.set(key, await res.arrayBuffer());
+  })).catch(() => { voiceFetch = null; });
+  return voiceFetch;
+}
+function loadVoices() {
+  const ctx = sound.ctx;
+  if (!ctx || !audioUnlocked) return Promise.resolve();
+  if (voiceLoad) return voiceLoad;
+  const keys = [...new Set(Object.values(VOICE_LINES))];
+  voiceLoad = (async () => {
+    await fetchVoiceBytes();
+    for (const key of keys) {
+      if (voiceBuffers.has(key)) continue;
+      const raw = voiceRaw.get(key);
+      if (!raw) throw new Error(key);
+      voiceBuffers.set(key, await ctx.decodeAudioData(raw.slice(0)));
+    }
+  })().catch(() => { voiceLoad = null; });
   return voiceLoad;
 }
-function preloadVoices() { loadVoices(); }
+function preloadVoices() { fetchVoiceBytes(); }
 function stopVoice() {
   if (voiceSource) {
     try { voiceSource.stop(); } catch (e) {}
-    voiceSource.disconnect();
+    try { voiceSource.disconnect(); } catch (e) {}
   }
   voiceSource = null;
-  if (window.speechSynthesis) window.speechSynthesis.cancel();
-}
-function speakSynthesis(text) {
-  if (!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'zh-HK';
-  u.rate = 1.05;
-  u.pitch = 1.15;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(u);
 }
 function playVoiceBuffer(key) {
-  const ctx = resumeAudio();
+  const ctx = sound.ctx;
   const buffer = voiceBuffers.get(key);
-  if (!ctx || ctx.state === 'suspended' || !buffer) return false;
+  if (!audioUnlocked || !ctx || ctx.state !== 'running' || !buffer) return false;
+  stopVoice();
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.connect(ctx.destination);
   voiceSource = src;
   src.onended = () => { if (voiceSource === src) voiceSource = null; };
-  try { src.start(0); return true; } catch (e) { return false; }
+  try { src.start(0); pendingVoice = ''; return true; } catch (e) { voiceSource = null; return false; }
 }
 function speak(text) {
   if (sound.muted || !text) return;
   suppressClap(1600);
-  stopVoice();
   sound.lastSpoken = text;
   const key = VOICE_LINES[text];
-  if (!key) { speakSynthesis(text); return; }
-  const attempt = () => {
-    if (sound.lastSpoken !== text || sound.muted) return;
-    if (!playVoiceBuffer(key)) speakSynthesis(text);
-  };
-  const ctx = resumeAudio();
-  const resumed = ctx && ctx.state === 'suspended' ? ctx.resume().catch(() => {}) : Promise.resolve();
+  if (!key) return;
+  pendingVoice = key;
   if (playVoiceBuffer(key)) return;
-  Promise.resolve(resumed).then(() => loadVoices()).then(attempt).catch(attempt);
+  if (!audioUnlocked || !sound.ctx) return;
+  Promise.resolve(sound.ctx.resume()).then(() => loadVoices()).then(() => {
+    if (sound.muted || sound.lastSpoken !== text) return;
+    playVoiceBuffer(key);
+  }).catch(() => {});
 }
 function cueAction() {
   const line = {
@@ -2971,6 +3007,70 @@ function runClapSelfTest() {
   }
   return { ok: failures.length === 0, failures };
 }
+function runThrottleSelfTest() {
+  const failures = [];
+  if (!shouldInfer(5000, null, 4900)) failures.push('person present should infer');
+  if (!shouldInfer(9000, 0, 8900)) failures.push('absent 9s should stay full speed');
+  if (!shouldInfer(10000, 0, 9900)) failures.push('absent exactly 10s should stay full speed');
+  if (shouldInfer(10001, 0, 9901)) failures.push('absent over 10s should throttle');
+  if (!shouldInfer(10201, 0, 10001)) failures.push('200ms gap should infer at about 5fps');
+  if (!shouldInfer(10250, null, 10201)) failures.push('seeing a person should restore full speed');
+  let last = 20000;
+  let count = 0;
+  for (let t = 21000; t < 22000; t += 1000 / 60) {
+    if (shouldInfer(t, 0, last)) { count++; last = t; }
+  }
+  if (count < 4 || count > 6) failures.push('save rate ' + count);
+  return { ok: failures.length === 0, failures, saveFps: count };
+}
+function runVoiceSelfTest() {
+  const failures = [];
+  const src = [speak, stopVoice, playVoiceBuffer, loadVoices, unlockAudio].map((fn) => fn.toString()).join('\n');
+  if (/speechSynthesis|SpeechSynthesis|new Audio\(/.test(src)) failures.push('speech or Audio() still in the voice path');
+  const started = [];
+  const stopped = [];
+  const fake = {
+    state: 'running',
+    destination: {},
+    createBufferSource() {
+      const node = {
+        buffer: null,
+        connect() {},
+        start() { started.push(node.buffer.name); },
+        stop() { stopped.push(node.buffer.name); },
+        disconnect() {},
+      };
+      return node;
+    },
+  };
+  const prev = {
+    ctx: sound.ctx, unlocked: audioUnlocked, muted: sound.muted,
+    source: voiceSource, pending: pendingVoice, last: sound.lastSpoken,
+    buffers: new Map(voiceBuffers),
+  };
+  sound.ctx = fake;
+  audioUnlocked = true;
+  sound.muted = false;
+  voiceSource = null;
+  voiceBuffers.clear();
+  voiceBuffers.set('raise', { name: 'raise' });
+  voiceBuffers.set('swing', { name: 'swing' });
+  const first = playVoiceBuffer('raise');
+  const second = playVoiceBuffer('swing');
+  if (!first || !second) failures.push('buffer playback failed');
+  if (started.join(',') !== 'raise,swing') failures.push('start ' + started.join(','));
+  if (stopped.join(',') !== 'raise') failures.push('stop ' + stopped.join(','));
+  if (voiceSource == null || voiceSource.buffer.name !== 'swing') failures.push('current source is not the new line');
+  sound.ctx = prev.ctx;
+  audioUnlocked = prev.unlocked;
+  sound.muted = prev.muted;
+  sound.lastSpoken = prev.last;
+  pendingVoice = prev.pending;
+  voiceSource = prev.source;
+  voiceBuffers.clear();
+  prev.buffers.forEach((v, k) => voiceBuffers.set(k, v));
+  return { ok: failures.length === 0, failures, started, stopped };
+}
 
 $('btnStart').onclick = () => { unlockAudio(); startCamera(); };
 $('btnStop').onclick = () => stopCamera(false);
@@ -3087,6 +3187,16 @@ window.__puppet = {
   stepClap,
   clapSwitchOpen,
   runClapSelfTest,
+  runThrottleSelfTest,
+  runVoiceSelfTest,
+  baseVideoConstraints,
+  shouldInfer,
+  voiceStatus: () => ({
+    unlocked: audioUnlocked,
+    state: sound.ctx ? sound.ctx.state : 'none',
+    buffers: voiceBuffers.size,
+    raw: voiceRaw.size,
+  }),
 };
 if (new URLSearchParams(location.search).has('claptest')) {
   const report = runClapSelfTest();
@@ -3095,6 +3205,51 @@ if (new URLSearchParams(location.search).has('claptest')) {
   pre.id = 'claptest';
   pre.textContent = JSON.stringify(report);
   document.body.appendChild(pre);
+}
+if (new URLSearchParams(location.search).has('throttletest')) {
+  const report = runThrottleSelfTest();
+  document.title = report.ok ? 'THROTTLE_OK' : 'THROTTLE_FAIL';
+  const pre = document.createElement('pre');
+  pre.id = 'throttletest';
+  pre.textContent = JSON.stringify(report);
+  document.body.appendChild(pre);
+}
+if (new URLSearchParams(location.search).has('voicetest')) {
+  const report = runVoiceSelfTest();
+  document.title = report.ok ? 'VOICE_OK' : 'VOICE_FAIL';
+  const pre = document.createElement('pre');
+  pre.id = 'voicetest';
+  pre.textContent = JSON.stringify(report);
+  document.body.appendChild(pre);
+}
+if (new URLSearchParams(location.search).has('decodetest')) {
+  (async () => {
+    const pre = document.createElement('pre');
+    pre.id = 'decodetest';
+    document.body.appendChild(pre);
+    try {
+      const ctx = unlockAudio();
+      await loadVoices();
+      const first = playVoiceBuffer('raise');
+      const firstNode = voiceSource;
+      const ended = await new Promise((resolve) => {
+        if (firstNode) firstNode.addEventListener('ended', () => resolve('raise'));
+        const second = playVoiceBuffer('swing');
+        setTimeout(() => resolve(second ? 'timeout' : 'no-second'), 80);
+      });
+      const second = voiceSource && voiceSource.buffer === voiceBuffers.get('swing');
+      pre.textContent = JSON.stringify({
+        ok: !!(ctx && ctx.state === 'running' && voiceBuffers.size >= 14 && first && second && ended === 'raise'),
+        state: ctx && ctx.state,
+        buffers: voiceBuffers.size,
+        first, second, ended,
+      });
+      document.title = pre.textContent.includes('"ok":true') ? 'DECODE_OK' : 'DECODE_FAIL';
+    } catch (e) {
+      pre.textContent = String(e);
+      document.title = 'DECODE_FAIL';
+    }
+  })();
 }
 </script>
 </body>
