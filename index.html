@@ -85,6 +85,18 @@
   }
   .joint { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
   .joint > img { position: absolute; display: block; pointer-events: none; user-select: none; }
+  .joint-mark {
+    display: none; position: absolute; left: 0; top: 0; z-index: 40; pointer-events: none;
+    width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: #e10600; box-shadow: 0 0 0 1px #fff;
+    transform: scale(var(--dot-inv, 1)); transform-origin: center center;
+  }
+  .joint-mark::after {
+    content: attr(data-name); position: absolute; left: 10px; top: -4px;
+    color: #ff2a2a; font: 700 14px/1.1 "PingFang HK", "Noto Sans HK", sans-serif;
+    white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+  }
+  body.show-joint-dots .joint-mark { display: block; }
   .banner {
     position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
     background: rgba(255,176,32,.94); color: #2b1a00; font-weight: 800;
@@ -367,6 +379,7 @@
       <button class="btn" id="btnMirror" type="button" aria-pressed="true">鏡像：開</button>
       <button class="btn" id="btnSwitch" type="button" hidden>切換鏡頭</button>
       <button class="btn" id="btnMode" type="button" aria-pressed="false">關節數字：關</button>
+      <button class="btn" id="btnDots" type="button" aria-pressed="false">顯示關節紅點：關</button>
       <button class="btn" id="btnRestart" type="button">重新啟動</button>
       <span class="mode-chip" id="modeChip">關節數字：關</span>
     </div>
@@ -647,6 +660,25 @@ function setMode(mode) {
   $('camPanel').setAttribute('aria-hidden', 'false');
   layoutCanvases();
 }
+function setJointDots(on) {
+  document.body.classList.toggle('show-joint-dots', !!on);
+  const b = $('btnDots');
+  b.setAttribute('aria-pressed', String(!!on));
+  b.textContent = on ? '顯示關節紅點：開' : '顯示關節紅點：關';
+  syncDotScale();
+}
+function syncDotScale() {
+  ['rig', 'demoRig'].forEach((id) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    const m = getComputedStyle(node).transform;
+    const parts = /matrix\(([^)]+)\)/.exec(m || '');
+    if (!parts) return;
+    const nums = parts[1].split(',').map(parseFloat);
+    const s = Math.hypot(nums[0], nums[1]) || 1;
+    node.style.setProperty('--dot-inv', (1 / s).toFixed(3));
+  });
+}
 
 function layoutCanvases() {
   const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
@@ -662,6 +694,7 @@ function layoutCanvases() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
   if (skel.width !== cw || skel.height !== ch) { skel.width = cw; skel.height = ch; }
+  syncDotScale();
 }
 new ResizeObserver(layoutCanvases).observe(puppetStage);
 new ResizeObserver(layoutCanvases).observe(camStage);
@@ -1343,27 +1376,40 @@ const DEG = 180 / Math.PI;
 const ang = (dy, dx) => Math.atan2(dy, dx) * DEG;
 
 // Painted pivots, measured on each costume's cropped PNGs. Distal is where the next piece hinges.
-// 武將 numbers are unchanged. 女將 pivots were measured on parts/nvjiang (gold fastener holes).
-// 女將手臂組裝。老師微調只改呢組：縮放、上臂裁底、手肘圓紋、肩接點。
+// 武將 numbers are unchanged. 女將 / 刀將 pivots are that costume's own fastener centres.
+// 縮放同偏移只放喺 <img>（transform-origin = 該件軸心）。spin() 會覆蓋 .joint 嘅 transform。
+// 女將組裝。上臂喺手肘圓紋以下裁走長袖，前臂由圓紋中心接出。
 const NVJIANG_ARM = {
   ARM_SCALE: 0.80,
-  clipBottom: 36, // inset(0 0 N% 0 round clipRound)，截走手肘圓紋以下的長袖
+  LEG_SCALE: 1,
+  clipBottom: 36, // inset(0 0 N% 0)，前、後上臂都裁
   clipRound: 14,
-  // 手肘圓紋中心（上臂圖座標）。前臂由呢度接出，唔再接底端金扣。
-  frontDistal: [136, 220],
-  backDistal: [78, 216],
-  // 肩接點（軀幹圖座標）。相對肩圓點向內收，避免雙層肩甲把臂撐出。
-  shFront: [222, 74],
-  shBack: [124, 76],
+  // 手肘圓紋暗心（上臂圖）。前 (141,216)；後 (69,221)。
+  frontDistal: [141, 216],
+  backDistal: [69, 221],
+  // 軀幹肩圓暗心：左後 (106,73)、右前 (242,69)。
+  shBack: [106, 73],
+  shFront: [242, 69],
+  // 裙襬下緣內側，大腿金扣對位。
+  hipBack: [102, 406],
+  hipFront: [272, 404],
+  // 休息骨向由 prox→distal/hand 計，唔抄武將。
 };
-// 刀將手臂。前臂上臂嘅紅袖畫過手肘圓紋，要喺圓紋下面裁走；後臂上臂喺金扣收結，唔裁。
-// 縮放同偏移只放喺 <img>，spin() 會覆蓋 .joint 嘅 transform。
+// 刀將組裝。只裁前上臂（紅袖畫過手肘扣）；後上臂喺底端金扣收結，唔裁。大腿無髖扣，軸心喺裙襬。
 const DAOJIANG_ARM = {
   ARM_SCALE: 1,
-  clipBottom: 20,
+  LEG_SCALE: 1,
+  clipBottom: 16,
   clipRound: 14,
   clipFront: true,
   clipBack: false,
+  frontDistal: [117, 360],
+  backDistal: [161, 402],
+  shBack: [290, 144],
+  shFront: [549, 144],
+  hipBack: [230, 1072],
+  hipFront: [650, 1080],
+  // 骨向（度）：前上臂 104、前臂 70、後上臂 85、後前臂 155、前腿 84、後腿 95。
 };
 function baseOf(spec, a, b) {
   const p = spec[a], q = spec[b];
@@ -1393,49 +1439,47 @@ const COSTUMES = {
   nvjiang: {
     id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72,
     arm: NVJIANG_ARM,
-    // Plume hangs behind the neck. No collar piece on this sheet.
-    cape: { pivot: [197, 17], at: [150, 20] },
-    torsoPivot: [189, 263],
+    // 飄帶根部掛喺頸後。呢張紙沒有領片。
+    cape: { pivot: [198, 12], at: [160, 48] },
+    torsoPivot: [184, 252],
     collar: null,
-    head: { pivot: [173, 403], at: [189, 16] },
-    hipBack: [95, 287], hipFront: [266, 287],
+    head: { pivot: [161, 402], at: [171, 36] },
+    hipBack: NVJIANG_ARM.hipBack, hipFront: NVJIANG_ARM.hipFront,
     shBack: NVJIANG_ARM.shBack, shFront: NVJIANG_ARM.shFront,
     limb: {
-      armFrontUpper: { prox: [64, 28], distal: NVJIANG_ARM.frontDistal },
-      armFrontFore: { prox: [275, 34], hand: [56, 145] },
-      armBackUpper: { prox: [118, 27], distal: NVJIANG_ARM.backDistal },
-      armBackFore: { prox: [31, 34], hand: [250, 145] },
-      thighFront: { prox: [89, 28], distal: [120, 261] },
-      thighBack: { prox: [140, 28], distal: [117, 263] },
-      shinFront: { prox: [51, 32] },
-      shinBack: { prox: [175, 33] },
+      armFrontUpper: { prox: [65, 30], distal: NVJIANG_ARM.frontDistal },
+      armFrontFore: { prox: [275, 30], hand: [52, 153] },
+      armBackUpper: { prox: [118, 30], distal: NVJIANG_ARM.backDistal },
+      armBackFore: { prox: [31, 30], hand: [254, 153] },
+      thighFront: { prox: [90, 30], distal: [124, 255] },
+      thighBack: { prox: [126, 29], distal: [118, 255] },
+      shinFront: { prox: [52, 29], axis: [62, 150] },
+      shinBack: { prox: [173, 29], axis: [163, 150] },
     },
-    shinFrontBase: 69.77, shinBackBase: 109.09,
-    sword: { pivot: [130, 572], base: -90.2, scale: 0.48, rot: -12 },
+    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0 },
   },
   daojiang: {
-    id: 'daojiang', dir: 'parts/daojiang/', fit: 0.46,
+    id: 'daojiang', dir: 'parts/daojiang/', fit: 0.42,
     arm: DAOJIANG_ARM,
-    // 飄帶掛喺後背。翎子係頭上嘅 plume，唔係 cape。
-    cape: { pivot: [329, 16], at: [210, 160], scale: 1.55 },
-    torsoPivot: [440, 520],
+    // 飄帶掛後背。翎子金扣喺羽毛匯合處，插在冠上。
+    cape: { pivot: [328, 40], at: [250, 180], scale: 1.05 },
+    torsoPivot: [432, 560],
     collar: null,
-    head: { pivot: [155, 590], at: [424, 39] },
-    plume: { pivot: [64, 708], at: [340, 110], scale: 0.92 },
-    hipBack: [218, 1091], hipFront: [673, 1099],
-    shBack: [311, 141], shFront: [569, 142],
+    head: { pivot: [402, 652], at: [419, 52] },
+    plume: { pivot: [54, 707], at: [400, 200], scale: 0.62 },
+    hipBack: DAOJIANG_ARM.hipBack, hipFront: DAOJIANG_ARM.hipFront,
+    shBack: DAOJIANG_ARM.shBack, shFront: DAOJIANG_ARM.shFront,
     limb: {
-      armFrontUpper: { prox: [176, 53], distal: [136, 351] },
-      armFrontFore: { prox: [75, 29], hand: [178, 360] },
-      armBackUpper: { prox: [105, 42], distal: [152, 371] },
-      armBackFore: { prox: [453, 79], hand: [97, 214] },
-      thighFront: { prox: [103, 12], distal: [103, 106] },
-      thighBack: { prox: [98, 14], distal: [98, 122] },
-      shinFront: { prox: [92, 26] },
-      shinBack: { prox: [200, 26] },
+      armFrontUpper: { prox: [198, 46], distal: DAOJIANG_ARM.frontDistal },
+      armFrontFore: { prox: [56, 38], hand: [176, 360] },
+      armBackUpper: { prox: [129, 42], distal: DAOJIANG_ARM.backDistal },
+      armBackFore: { prox: [454, 50], hand: [84, 223] },
+      thighFront: { prox: [99, 14], distal: [109, 109] },
+      thighBack: { prox: [100, 15], distal: [91, 124] },
+      shinFront: { prox: [98, 29], axis: [104, 180] },
+      shinBack: { prox: [193, 28], axis: [183, 180] },
     },
-    shinFrontBase: 67.43, shinBackBase: 110.47,
-    sword: { pivot: [136, 760], base: -85.5, scale: 0.95, rot: -16 },
+    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0 },
   },
 };
 let costumeId = 'wujiang';
@@ -1454,6 +1498,11 @@ function followEncourage() { return `睇住示範，跟住${costumeWord()}做。
 function costumeOf(id) { return COSTUMES[id] || COSTUMES.wujiang; }
 function basesFor(c) {
   const L = c.limb;
+  const shinBase = (spec, vec) => {
+    if (spec && spec.axis) return baseOf(spec, 'prox', 'axis');
+    if (vec) return ang(vec[0], vec[1]);
+    return 90;
+  };
   return {
     armFrontUpper: baseOf(L.armFrontUpper, 'prox', 'distal'),
     armFrontFore: baseOf(L.armFrontFore, 'prox', 'hand'),
@@ -1461,15 +1510,15 @@ function basesFor(c) {
     armBackFore: baseOf(L.armBackFore, 'prox', 'hand'),
     thighFront: baseOf(L.thighFront, 'prox', 'distal'),
     thighBack: baseOf(L.thighBack, 'prox', 'distal'),
-    shinFront: c.shinFront ? ang(c.shinFront[0], c.shinFront[1]) : c.shinFrontBase,
-    shinBack: c.shinBack ? ang(c.shinBack[0], c.shinBack[1]) : c.shinBackBase,
+    shinFront: shinBase(L.shinFront, c.shinFront),
+    shinBack: shinBase(L.shinBack, c.shinBack),
     sword: c.sword.base,
   };
 }
 
 const rig = document.getElementById('rig');
 const demoRig = document.getElementById('demoRig');
-function makeJoint(id, parent, img, pivot, at, dir) {
+function makeJoint(id, parent, img, pivot, at, dir, label) {
   const j = document.createElement('div');
   j.className = 'joint';
   if (id) j.id = id;
@@ -1484,6 +1533,12 @@ function makeJoint(id, parent, img, pivot, at, dir) {
     el.style.top = (-pivot[1]) + 'px';
     j.appendChild(el);
   }
+  if (label) {
+    const mark = document.createElement('span');
+    mark.className = 'joint-mark';
+    mark.dataset.name = label;
+    j.appendChild(mark);
+  }
   parent.appendChild(j);
   return j;
 }
@@ -1497,10 +1552,24 @@ function buildPuppet(parent, prefix, c) {
   const P = c.torsoPivot;
   const rel = (pt) => [pt[0] - P[0], pt[1] - P[1]];
   const dir = c.dir;
-  const torso = makeJoint(id('j-torso'), parent, 'torso.png', P, [0, 0], dir);
+  const arm = c.arm || null;
+  const armScale = arm ? arm.ARM_SCALE : 1;
+  const legScale = arm && arm.LEG_SCALE ? arm.LEG_SCALE : 1;
+  const scaledArm = (d) => [d[0] * armScale, d[1] * armScale];
+  const scaledLeg = (d) => [d[0] * legScale, d[1] * legScale];
+  // 女將、刀將：後腿先於軀幹，畫在身後。武將維持原本次序。
+  const backLegsFirst = !!arm;
+  let thighB = null;
+  let shinB = null;
+  const addBackLeg = () => {
+    thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', L.thighBack.prox, rel(c.hipBack), dir, '後大腿');
+    shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', L.shinBack.prox, scaledLeg(delta(L.thighBack, 'prox', 'distal')), dir, '後小腿');
+  };
+  if (backLegsFirst) addBackLeg();
+  const torso = makeJoint(id('j-torso'), parent, 'torso.png', P, [0, 0], dir, '軀幹');
   let cape = null;
   if (c.cape) {
-    cape = makeJoint(id('j-cape'), torso, 'cape.png', c.cape.pivot, rel(c.cape.at), dir);
+    cape = makeJoint(id('j-cape'), torso, 'cape.png', c.cape.pivot, rel(c.cape.at), dir, '飄帶');
     if (c.cape.scale) {
       const capeImg = cape.querySelector('img');
       capeImg.style.transform = `scale(${c.cape.scale})`;
@@ -1508,11 +1577,11 @@ function buildPuppet(parent, prefix, c) {
     }
     torso.insertBefore(cape, torso.firstChild);
   }
-  if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir);
-  const head = makeJoint(id('j-head'), torso, 'head.png', c.head.pivot, rel(c.head.at), dir);
+  if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir, '領');
+  const head = makeJoint(id('j-head'), torso, 'head.png', c.head.pivot, rel(c.head.at), dir, '頭');
   if (c.plume) {
     const hp = c.head.pivot;
-    const plume = makeJoint(id('j-plume'), head, 'plume.png', c.plume.pivot, [c.plume.at[0] - hp[0], c.plume.at[1] - hp[1]], dir);
+    const plume = makeJoint(id('j-plume'), head, 'plume.png', c.plume.pivot, [c.plume.at[0] - hp[0], c.plume.at[1] - hp[1]], dir, '翎');
     if (c.plume.scale) {
       const plumeImg = plume.querySelector('img');
       plumeImg.style.transform = `scale(${c.plume.scale})`;
@@ -1521,38 +1590,41 @@ function buildPuppet(parent, prefix, c) {
     const headImg = head.querySelector('img');
     if (headImg) head.insertBefore(plume, headImg);
   }
-  const arm = c.arm || null;
-  const scaled = (d) => (arm ? [d[0] * arm.ARM_SCALE, d[1] * arm.ARM_SCALE] : d);
-  const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', L.thighBack.prox, rel(c.hipBack), dir);
-  const shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', L.shinBack.prox, delta(L.thighBack, 'prox', 'distal'), dir);
-  const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', L.thighFront.prox, rel(c.hipFront), dir);
-  const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', L.shinFront.prox, delta(L.thighFront, 'prox', 'distal'), dir);
-  const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', L.armBackUpper.prox, rel(c.shBack), dir);
-  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', L.armBackFore.prox, scaled(delta(L.armBackUpper, 'prox', 'distal')), dir);
-  const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', L.armFrontUpper.prox, rel(c.shFront), dir);
-  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', L.armFrontFore.prox, scaled(delta(L.armFrontUpper, 'prox', 'distal')), dir);
-  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', c.sword.pivot, scaled(delta(L.armFrontFore, 'prox', 'hand')), dir);
+  if (!backLegsFirst) addBackLeg();
+  const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', L.thighFront.prox, rel(c.hipFront), dir, '前大腿');
+  const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', L.shinFront.prox, scaledLeg(delta(L.thighFront, 'prox', 'distal')), dir, '前小腿');
+  const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', L.armBackUpper.prox, rel(c.shBack), dir, '後上臂');
+  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', L.armBackFore.prox, scaledArm(delta(L.armBackUpper, 'prox', 'distal')), dir, '後前臂');
+  const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', L.armFrontUpper.prox, rel(c.shFront), dir, '前上臂');
+  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', L.armFrontFore.prox, scaledArm(delta(L.armFrontUpper, 'prox', 'distal')), dir, '前前臂');
+  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', c.sword.pivot, scaledArm(delta(L.armFrontFore, 'prox', 'hand')), dir, '武器');
   const swordImg = sword.querySelector('img');
-  const swordScale = c.sword.scale * (arm ? arm.ARM_SCALE : 1);
+  const swordScale = c.sword.scale * armScale;
   swordImg.style.transform = `scale(${swordScale}) rotate(${c.sword.rot}deg)`;
   swordImg.style.transformOrigin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
+  const fitImg = (node, pivot, scale, clip) => {
+    const img = node.querySelector('img');
+    img.style.transform = `scale(${scale})`;
+    img.style.transformOrigin = pivot[0] + 'px ' + pivot[1] + 'px';
+    if (clip) img.style.clipPath = `inset(0 0 ${arm.clipBottom}% 0 round ${arm.clipRound}px)`;
+  };
   if (arm) {
-    const fitArm = (node, pivot, clip) => {
-      const img = node.querySelector('img');
-      img.style.transform = `scale(${arm.ARM_SCALE})`;
-      img.style.transformOrigin = pivot[0] + 'px ' + pivot[1] + 'px';
-      if (clip) img.style.clipPath = `inset(0 0 ${arm.clipBottom}% 0 round ${arm.clipRound}px)`;
-    };
     const clipSide = (side) => {
       if (!arm.clipBottom) return false;
       if (side === 'back' && arm.clipBack === false) return false;
       if (side === 'front' && arm.clipFront === false) return false;
       return true;
     };
-    fitArm(armB, L.armBackUpper.prox, clipSide('back'));
-    fitArm(foreB, L.armBackFore.prox, false);
-    fitArm(armF, L.armFrontUpper.prox, clipSide('front'));
-    fitArm(foreF, L.armFrontFore.prox, false);
+    fitImg(armB, L.armBackUpper.prox, armScale, clipSide('back'));
+    fitImg(foreB, L.armBackFore.prox, armScale, false);
+    fitImg(armF, L.armFrontUpper.prox, armScale, clipSide('front'));
+    fitImg(foreF, L.armFrontFore.prox, armScale, false);
+    if (legScale !== 1) {
+      fitImg(thighB, L.thighBack.prox, legScale, false);
+      fitImg(shinB, L.shinBack.prox, legScale, false);
+      fitImg(thighF, L.thighFront.prox, legScale, false);
+      fitImg(shinF, L.shinFront.prox, legScale, false);
+    }
     const torsoImg = [...torso.children].find((el) => el.tagName === 'IMG');
     if (torsoImg) torso.insertBefore(armB, torsoImg);
   }
@@ -1573,6 +1645,7 @@ function mountCostume(id) {
   demoNodes = buildPuppet(demoRig, 'demo-', c);
   try { sessionStorage.setItem('piying-costume', costumeId); } catch (e) {}
   if (labelsReady) refreshCostumeLabels();
+  syncDotScale();
 }
 let labelsReady = false;
 function refreshCostumeLabels() {
@@ -2906,6 +2979,7 @@ $('btnSwitch').onclick = () => switchCamera();
 $('btnRestart').onclick = () => restartAll();
 $('btnErrRestart').onclick = () => restartAll();
 $('btnMode').onclick = () => setMode(state.mode === 'formal' ? 'debug' : 'formal');
+$('btnDots').onclick = () => setJointDots($('btnDots').getAttribute('aria-pressed') !== 'true');
 $('btnRetry').onclick = () => { unlockAudio(); beginLevel(game.level); };
 $('btnNext').onclick = () => {
   unlockAudio();
@@ -2929,7 +3003,9 @@ mountCostume(initialCostumeId());
 const bootPose = new URLSearchParams(location.search).get('pose');
 if (bootPose === 'raise') poseOverride = basePose({ elevR: 2.62, bendR: 0.5, elevL: 1.2 });
 else if (bootPose === 'rest') poseOverride = basePose();
-if (bootPose === 'rest') { demo.hold = 'rest'; demo.lockHold = true; }
+else if (bootPose === 'straight') poseOverride = { elevL: 0, bendL: 0, elevR: 0, bendR: 0, torso: 0, head: 0, thighL: 0, thighR: 0, kneeL: 0, kneeR: 0, liftL: 0, liftR: 0, squat: 0 };
+if (bootPose === 'rest' || bootPose === 'straight') { demo.hold = 'rest'; demo.lockHold = true; }
+if (new URLSearchParams(location.search).has('dots')) setJointDots(true);
 beginLevel(0);
 const bootQuery = new URLSearchParams(location.search);
 const initProblem = environmentProblem();
