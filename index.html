@@ -1362,7 +1362,9 @@ const COSTUMES = {
     sword: { pivot: [65, 70], base: 90, scale: 0.55, rot: -18 },
   },
   nvjiang: {
-    id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72, 
+    id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72,
+    // 上臂一節、前臂連拳一節，金圈仍然對正，沒有獨立手掌。組起來偏長，兩臂連劍一齊收到 0.88。
+    armScale: 0.88,
     // Plume hangs behind the neck. No collar piece on this sheet.
     cape: { pivot: [197, 17], at: [150, 20] },
     torsoPivot: [189, 263],
@@ -1454,6 +1456,11 @@ function buildPuppet(parent, prefix, c) {
   const swordImg = sword.querySelector('img');
   swordImg.style.transform = `scale(${c.sword.scale}) rotate(${c.sword.rot}deg)`;
   swordImg.style.transformOrigin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
+  if (c.armScale && c.armScale !== 1) {
+    const s = String(c.armScale);
+    armB.dataset.armScale = s;
+    armF.dataset.armScale = s;
+  }
   return { torso, head, cape, thighB, shinB, thighF, shinF, armB, foreB, armF, foreF, sword };
 }
 let nodes = null;
@@ -1487,9 +1494,6 @@ function refreshCostumeLabels() {
     bannerKey = (b.classList.contains('info') ? 'info' : '') + b.textContent;
   }
 }
-function costumeSwitchAllowed() {
-  return game.phase !== 'live' && game.phase !== 'countdown';
-}
 function setCostume(id) {
   if (!COSTUMES[id] || id === costumeId) return;
   mountCostume(id);
@@ -1502,10 +1506,12 @@ function setCostume(id) {
   }, 1600);
 }
 function toggleCostume() {
-  if (!costumeSwitchAllowed()) return;
   setCostume(costumeId === 'nvjiang' ? 'wujiang' : 'nvjiang');
 }
-function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
+function spin(node, deg) {
+  const s = node.dataset.armScale;
+  node.style.transform = s ? `rotate(${deg}deg) scale(${s})` : `rotate(${deg}deg)`;
+}
 
 function setDemoDrop(dropPct) {
   demoRig.style.marginTop = '0px';
@@ -2611,12 +2617,17 @@ function readClapSample() {
   const flat = n && sum > 0 ? Math.exp(logSum / n) / (sum / n) : 0;
   return { hf, low: lf, flat };
 }
+// 倒數同評分唔再禁轉造型。呢兩個階段嘅口令會一路刷新抑制窗，
+// 如果仍然跟住抑制，倒數全程都收唔到拍手。突起、兩下間距、冷卻唔改。
+function clapSwitchOpen(now) {
+  const hearingGame = now < clapMic.suppressUntil || !!voiceSource;
+  return game.phase === 'countdown' || game.phase === 'live' || !hearingGame;
+}
 function pollClap(now) {
   if (state.micStatus !== 'live' || !clapMic.analyser) return;
   const sample = readClapSample();
   if (!sample) return;
-  const allowed = costumeSwitchAllowed() && now >= clapMic.suppressUntil && !voiceSource;
-  if (stepClap(clapGate, now, sample, allowed)) toggleCostume();
+  if (stepClap(clapGate, now, sample, clapSwitchOpen(now))) toggleCostume();
 }
 function releaseMic() {
   const track = clapMic.track;
@@ -2762,7 +2773,7 @@ function runClapSelfTest() {
       expect: 0,
     },
     {
-      name: 'scoring blocks the switch',
+      name: 'disallowed window does not switch',
       spec: { bursts: [
         { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
         { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
@@ -2887,6 +2898,7 @@ window.__puppet = {
   setCostume,
   toggleCostume,
   stepClap,
+  clapSwitchOpen,
   runClapSelfTest,
 };
 if (new URLSearchParams(location.search).has('claptest')) {
