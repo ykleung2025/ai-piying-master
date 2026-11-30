@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f4efe4">
-<title>AI 皮影戲大師｜第三階段動作評分挑戰</title>
+<title>AI 皮影戲大師｜動作評分挑戰</title>
 <style>
   :root {
     --bg: #1b130e; --bg-2: #261a12; --panel: #2e2017; --panel-2: #3a291d;
@@ -218,12 +218,13 @@
     font-size: 1.35rem; font-weight: 900; background: #f2b544; color: #2a1600;
     border: 3px solid #fff1c9;
   }
-  .kid-bar { display: flex; gap: 12px; }
+  .kid-bar { display: flex; gap: 8px; }
   .kid-btn {
-    flex: 1; min-height: 92px; border-width: 4px; border-radius: 24px;
-    font-size: clamp(1.55rem, 3vw, 2.35rem); font-weight: 900; letter-spacing: .02em;
+    flex: 1; min-height: 50px; border-width: 3px; border-radius: 14px;
+    font-size: clamp(1rem, 1.6vw, 1.2rem); font-weight: 900; letter-spacing: .01em;
+    padding: 4px 12px;
   }
-  .kid-btn .ico { font-size: 1.35em; line-height: 1; }
+  .kid-btn .ico { font-size: 1.05em; line-height: 1; }
   .kid-btn.play { background: #ffd23a; color: #2a1600; border-color: #fff6c8; }
   .kid-btn.again { background: #3ecf8e; color: #042014; border-color: #d8ffe9; }
   .kid-btn.next { background: #4aa8ff; color: #041428; border-color: #d9efff; }
@@ -280,10 +281,10 @@
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(240px, 1.45fr) minmax(140px, 0.8fr);
     }
-    .kid-bar { flex-direction: row; gap: 8px; }
+    .kid-bar { flex-direction: row; gap: 6px; }
     .kid-btn {
-      min-height: 64px; max-height: 64px;
-      font-size: 1.05rem; border-radius: 16px; padding: 6px 8px; border-width: 3px;
+      min-height: 44px;
+      font-size: 0.95rem; border-radius: 12px; padding: 4px 6px; border-width: 2px;
     }
   }
 </style>
@@ -291,7 +292,7 @@
 <body>
 <div class="app">
   <header>
-    <h1><span class="brand">AI 皮影戲大師</span><span class="sep">｜</span>第三階段：動作評分挑戰</h1>
+    <h1><span class="brand">AI 皮影戲大師</span><span class="sep">｜</span>動作評分挑戰</h1>
     <div class="toolbar">
       <button class="btn costume-switch" id="btnCostume" type="button">轉造型</button>
       <button class="btn teacher-launch" id="btnTeacher" type="button">⚙️ 老師設定</button>
@@ -1382,9 +1383,10 @@ function baseOf(spec, a, b) {
   return ang(q[1] - p[1], q[0] - p[0]);
 }
 // 女將、刀將武器休息角（度）。柄嘅 transform-origin 仍然鎖喺手心，呢個數只轉尖嘅方向。
-// 數值係對過休息姿勢：尖向地下、刃向外。武將唔用呢兩個數。對過畫面之後，預期可以再 ±15° 微調。
-const NVJIANG_WEAPON_ROT_DEG = 60;
-const DAOJIANG_WEAPON_ROT_DEG = 90;
+// 數值係對過自然休息姿勢：刀尖朝上（向天、喺手上面），刃仍然向外。武將唔用呢兩個數。
+// 對過畫面之後，預期可以再 ±15° 微調。
+const NVJIANG_WEAPON_ROT_DEG = -110;
+const DAOJIANG_WEAPON_ROT_DEG = -80;
 const COSTUMES = {
   wujiang: {
     id: 'wujiang', dir: 'parts/', fit: 1, cape: null,
