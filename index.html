@@ -78,7 +78,8 @@
   }
   .puppet-rig {
     position: absolute; left: 50%; top: 56%; width: 0; height: 0; z-index: 1;
-    transform: translate(-50%, 0) scale(min(calc(100cqi / 2500px), calc(100cqb / 1406px)));
+    --rig-fit: 1;
+    transform: translate(-50%, 0) scale(calc(var(--rig-fit) * min(calc(100cqi / 2500px), calc(100cqb / 1406px))));
     transform-origin: 0 0;
     filter: drop-shadow(14px 22px 10px rgba(50, 35, 15, .38));
   }
@@ -92,6 +93,14 @@
   }
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
+  .mic-banner {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    background: rgba(255,176,32,.96); color: #2b1a00; font-weight: 800;
+    padding: 8px 14px; border-radius: 16px; z-index: 4; pointer-events: none;
+    max-width: calc(100% - 20px); text-align: center; line-height: 1.3;
+    font-size: clamp(.82rem, 1.5vw, 1.05rem);
+  }
+  .mic-banner[hidden] { display: none; }
   .cam-panel {
     display: flex; flex-direction: column; gap: 0;
     width: 100%; height: 100%; min-width: 0; min-height: 0; position: relative; opacity: 1;
@@ -278,6 +287,7 @@
       <div class="pose-chip" id="poseChip">你嘅武將</div>
       <div class="count-overlay" id="countOverlay" hidden><span id="countNum">3</span></div>
       <div class="banner" id="banner" hidden role="status"></div>
+      <div class="mic-banner" id="micBanner" hidden>請允許麥克風，先可以拍兩下手換造型。</div>
       <div class="overlay" id="overlayBusy" hidden>
         <div class="card"><div class="spinner"></div><h2 id="busyTitle">載入中…</h2><p id="busyText"></p><div class="progress" id="busyProgress" hidden><i id="busyBar"></i></div></div>
       </div>
@@ -478,6 +488,7 @@ const state = {
   fps: 0, inferMs: 0, frameCount: 0, fpsWindowStart: 0, detectErrors: 0,
   wakeLock: null, starting: false, mode: 'formal',
   useInject: false, injected: null, injectedWorld: null,
+  micStatus: 'unknown',
 };
 const visible = new Array(33).fill(false);
 const smoothed = new Array(33).fill(null);
@@ -817,12 +828,48 @@ function cameraErrorInfo(e) {
 function baseVideoConstraints() {
   return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } };
 }
-async function openStream(videoConstraints) {
+function updateMicBanner() {
+  const el = $('micBanner');
+  if (!el) return;
+  el.hidden = !(state.camStatus === 'on' && state.micStatus !== 'live');
+}
+async function getAV(video) {
+  const audioOpts = [
+    { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    true,
+  ];
+  let audioErr = null;
+  for (const audio of audioOpts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio, video });
+    } catch (e) {
+      audioErr = e;
+      const name = e && e.name;
+      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') continue;
+      break;
+    }
+  }
+  state.micStatus = 'denied';
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...baseVideoConstraints(), ...videoConstraints } });
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
+  } catch (e) {
+    const name = e && e.name;
+    if (audioErr && (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError')) throw audioErr;
+    throw e;
+  }
+}
+async function openStream(videoConstraints) {
+  const video = { ...baseVideoConstraints(), ...videoConstraints };
+  try {
+    return await getAV(video);
   } catch (e) {
     if (e && (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError')) {
-      return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      state.micStatus = 'denied';
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      } catch (e2) {
+        return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      }
     }
     throw e;
   }
@@ -863,6 +910,7 @@ async function attachStream(stream) {
   await video.play();
   state.lastVideoTime = -1;
   layoutCanvases();
+  bindMic(stream);
 }
 async function startCamera() {
   if (state.starting || state.camStatus === 'on') return;
@@ -871,7 +919,7 @@ async function startCamera() {
   state.starting = true;
   clearError();
   setCamStatus('starting');
-  setBusy('正在開啟鏡頭', '如瀏覽器詢問，請按「允許」使用相機。');
+  setBusy('正在開啟鏡頭', '如瀏覽器詢問，請按「允許」使用相機同麥克風。');
   const streamPromise = openStream({ facingMode: { ideal: state.facingMode } });
   const modelP = loadModel();
   modelP.catch(() => {});
@@ -889,6 +937,7 @@ async function startCamera() {
   }
   state.starting = false;
   setCamStatus('on');
+  updateMicBanner();
   refreshDevices();
   requestWakeLock();
   if (!state.running) startLoop();
@@ -902,6 +951,7 @@ async function startCamera() {
 function stopCamera(silent) {
   cancelAnimationFrame(state.rafId);
   state.running = false;
+  releaseMic();
   stopTracks(state.stream);
   state.stream = null;
   video.pause();
@@ -911,7 +961,9 @@ function stopCamera(silent) {
   releaseWakeLock();
   state.fps = 0; state.personDetected = false; state.rawCount = 0;
   setStat('stFps', '—'); setStat('stPerson', '—', ''); setStat('stKp', '— / 33'); setStat('stConf', '—');
-  if (!silent) { setCamStatus('stopped'); showOverlay(null); setBanner('鏡頭已停止。武將皮影會回到休息姿勢。', 'info'); }
+  state.micStatus = 'unknown';
+  updateMicBanner();
+  if (!silent) { setCamStatus('stopped'); showOverlay(null); setBanner(`鏡頭已停止。${costumeWord()}皮影會回到休息姿勢。`, 'info'); }
   startLoop();
 }
 async function switchCamera() {
@@ -926,7 +978,7 @@ async function switchCamera() {
     if (knownFacing) {
       const next = knownFacing === 'environment' ? 'user' : 'environment';
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...baseVideoConstraints(), facingMode: { exact: next } } });
+        stream = await getAV({ ...baseVideoConstraints(), facingMode: { exact: next } });
         state.facingMode = next;
       } catch { stream = null; }
     }
@@ -937,14 +989,14 @@ async function switchCamera() {
       const nextDev = list[(idx + 1) % Math.max(1, list.length)];
       stream = await openStream({ deviceId: { exact: nextDev.deviceId } });
     }
-    await attachStream(stream); setCamStatus('on'); showOverlay(state.landmarker ? null : 'busy');
+    await attachStream(stream); setCamStatus('on'); updateMicBanner(); showOverlay(state.landmarker ? null : 'busy');
   } catch (e) {
     console.error('[皮影] 切換鏡頭失敗', e);
     if (stream) stopTracks(stream);
     state.facingMode = prevFacing;
     try {
       stream = await openStream(prevDevice ? { deviceId: { exact: prevDevice } } : { facingMode: { ideal: prevFacing } });
-      await attachStream(stream); setCamStatus('on');
+      await attachStream(stream); setCamStatus('on'); updateMicBanner();
       setBanner('未能切換到另一個鏡頭，已回復原本的鏡頭。', '');
     } catch (e2) { showError(...cameraErrorInfo(e2)); setCamStatus('error'); }
   }
@@ -1064,7 +1116,7 @@ function updatePersonUI(detected) {
   }
   if (state.camStatus !== 'on') return;
   if (!state.landmarker && !state.useInject) return;
-  if (!detected) setBanner('未見到人：武將皮影會慢慢回到休息姿勢', '');
+  if (!detected) setBanner(`未見到人：${costumeWord()}皮影會慢慢回到休息姿勢`, '');
   else setBanner('');
 }
 
@@ -1282,36 +1334,79 @@ function drivePuppet(points, world, now) {
 const DEG = 180 / Math.PI;
 const ang = (dy, dx) => Math.atan2(dy, dx) * DEG;
 
-// Painted pivots, measured on the cropped PNGs. Distal is where the next piece hinges.
-const LIMB = {
-  armFrontUpper: { prox: [33, 21], distal: [130, 155] },
-  armFrontFore: { prox: [102, 21], hand: [39, 220] },
-  armBackUpper: { prox: [99, 20], distal: [12, 125] },
-  armBackFore: { prox: [30, 22], hand: [120, 210] },
-  thighFront: { prox: [35, 21], distal: [64, 128] },
-  thighBack: { prox: [78, 20], distal: [72, 140] },
-  shinFront: { prox: [50, 20] },
-  shinBack: { prox: [128, 22] },
-};
+// Painted pivots, measured on each costume's cropped PNGs. Distal is where the next piece hinges.
+// 武將 numbers are unchanged. 女將 pivots were measured on parts/nvjiang (gold fastener holes).
 function baseOf(spec, a, b) {
   const p = spec[a], q = spec[b];
   return ang(q[1] - p[1], q[0] - p[0]);
 }
-const BASE = {
-  armFrontUpper: baseOf(LIMB.armFrontUpper, 'prox', 'distal'),
-  armFrontFore: baseOf(LIMB.armFrontFore, 'prox', 'hand'),
-  armBackUpper: baseOf(LIMB.armBackUpper, 'prox', 'distal'),
-  armBackFore: baseOf(LIMB.armBackFore, 'prox', 'hand'),
-  thighFront: baseOf(LIMB.thighFront, 'prox', 'distal'),
-  thighBack: baseOf(LIMB.thighBack, 'prox', 'distal'),
-  shinFront: ang(233, 98),
-  shinBack: ang(210, -120),
-  sword: 90,
+const COSTUMES = {
+  wujiang: {
+    id: 'wujiang', dir: 'parts/', fit: 1, cape: null,
+    torsoPivot: [138, 268],
+    collar: { pivot: [43, 40], at: [138, 8] },
+    head: { pivot: [318, 252], at: [138, 4] },
+    hipBack: [70, 348], hipFront: [206, 352],
+    shBack: [42, 78], shFront: [232, 78],
+    limb: {
+      armFrontUpper: { prox: [33, 21], distal: [130, 155] },
+      armFrontFore: { prox: [102, 21], hand: [39, 220] },
+      armBackUpper: { prox: [99, 20], distal: [12, 125] },
+      armBackFore: { prox: [30, 22], hand: [120, 210] },
+      thighFront: { prox: [35, 21], distal: [64, 128] },
+      thighBack: { prox: [78, 20], distal: [72, 140] },
+      shinFront: { prox: [50, 20] },
+      shinBack: { prox: [128, 22] },
+    },
+    shinFront: [233, 98], shinBack: [210, -120],
+    sword: { pivot: [65, 70], base: 90, scale: 0.55, rot: -18 },
+  },
+  nvjiang: {
+    id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72, 
+    // Plume hangs behind the neck. No collar piece on this sheet.
+    cape: { pivot: [197, 17], at: [150, 20] },
+    torsoPivot: [189, 263],
+    collar: null,
+    head: { pivot: [173, 403], at: [189, 16] },
+    hipBack: [95, 287], hipFront: [266, 287],
+    shBack: [106, 73], shFront: [240, 71],
+    limb: {
+      armFrontUpper: { prox: [64, 28], distal: [65, 365] },
+      armFrontFore: { prox: [275, 34], hand: [56, 145] },
+      armBackUpper: { prox: [118, 27], distal: [134, 362] },
+      armBackFore: { prox: [31, 34], hand: [250, 145] },
+      thighFront: { prox: [89, 28], distal: [120, 261] },
+      thighBack: { prox: [140, 28], distal: [117, 263] },
+      shinFront: { prox: [51, 32] },
+      shinBack: { prox: [175, 33] },
+    },
+    shinFrontBase: 69.77, shinBackBase: 109.09,
+    sword: { pivot: [130, 572], base: -90.2, scale: 0.48, rot: -12 },
+  },
 };
+let costumeId = 'wujiang';
+let BASE = null;
+function costumeWord() { return costumeId === 'nvjiang' ? '女將' : '武將'; }
+function followEncourage() { return `睇住示範，跟住${costumeWord()}做。`; }
+function costumeOf(id) { return COSTUMES[id] || COSTUMES.wujiang; }
+function basesFor(c) {
+  const L = c.limb;
+  return {
+    armFrontUpper: baseOf(L.armFrontUpper, 'prox', 'distal'),
+    armFrontFore: baseOf(L.armFrontFore, 'prox', 'hand'),
+    armBackUpper: baseOf(L.armBackUpper, 'prox', 'distal'),
+    armBackFore: baseOf(L.armBackFore, 'prox', 'hand'),
+    thighFront: baseOf(L.thighFront, 'prox', 'distal'),
+    thighBack: baseOf(L.thighBack, 'prox', 'distal'),
+    shinFront: c.shinFront ? ang(c.shinFront[0], c.shinFront[1]) : c.shinFrontBase,
+    shinBack: c.shinBack ? ang(c.shinBack[0], c.shinBack[1]) : c.shinBackBase,
+    sword: c.sword.base,
+  };
+}
 
 const rig = document.getElementById('rig');
 const demoRig = document.getElementById('demoRig');
-function makeJoint(id, parent, img, pivot, at) {
+function makeJoint(id, parent, img, pivot, at, dir) {
   const j = document.createElement('div');
   j.className = 'joint';
   if (id) j.id = id;
@@ -1319,7 +1414,7 @@ function makeJoint(id, parent, img, pivot, at) {
   j.style.top = (at ? at[1] : 0) + 'px';
   if (img) {
     const el = document.createElement('img');
-    el.src = 'parts/' + img;
+    el.src = (dir || 'parts/') + img;
     el.alt = '';
     el.draggable = false;
     el.style.left = (-pivot[0]) + 'px';
@@ -1333,32 +1428,83 @@ function delta(spec, a, b) {
   return [spec[b][0] - spec[a][0], spec[b][1] - spec[a][1]];
 }
 
-function buildWarrior(parent, prefix) {
+function buildPuppet(parent, prefix, c) {
   const id = (name) => (prefix ? prefix + name : name);
-  const TORSO_PIVOT = [138, 268];
-  const torso = makeJoint(id('j-torso'), parent, 'torso.png', TORSO_PIVOT, [0, 0]);
-  makeJoint(id('j-collar'), torso, 'collar.png', [43, 40], [138 - TORSO_PIVOT[0], 8 - TORSO_PIVOT[1]]);
-  const head = makeJoint(id('j-head'), torso, 'head.png', [318, 252], [138 - TORSO_PIVOT[0], 4 - TORSO_PIVOT[1]]);
-  const hipBack = [70 - TORSO_PIVOT[0], 348 - TORSO_PIVOT[1]];
-  const hipFront = [206 - TORSO_PIVOT[0], 352 - TORSO_PIVOT[1]];
-  const shBack = [42 - TORSO_PIVOT[0], 78 - TORSO_PIVOT[1]];
-  const shFront = [232 - TORSO_PIVOT[0], 78 - TORSO_PIVOT[1]];
-  const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', LIMB.thighBack.prox, hipBack);
-  const shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', LIMB.shinBack.prox, delta(LIMB.thighBack, 'prox', 'distal'));
-  const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', LIMB.thighFront.prox, hipFront);
-  const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', LIMB.shinFront.prox, delta(LIMB.thighFront, 'prox', 'distal'));
-  const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', LIMB.armBackUpper.prox, shBack);
-  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', LIMB.armBackFore.prox, delta(LIMB.armBackUpper, 'prox', 'distal'));
-  const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', LIMB.armFrontUpper.prox, shFront);
-  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', LIMB.armFrontFore.prox, delta(LIMB.armFrontUpper, 'prox', 'distal'));
-  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', [65, 70], delta(LIMB.armFrontFore, 'prox', 'hand'));
+  const L = c.limb;
+  const P = c.torsoPivot;
+  const rel = (pt) => [pt[0] - P[0], pt[1] - P[1]];
+  const dir = c.dir;
+  const torso = makeJoint(id('j-torso'), parent, 'torso.png', P, [0, 0], dir);
+  let cape = null;
+  if (c.cape) {
+    cape = makeJoint(id('j-cape'), torso, 'cape.png', c.cape.pivot, rel(c.cape.at), dir);
+    torso.insertBefore(cape, torso.firstChild);
+  }
+  if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir);
+  const head = makeJoint(id('j-head'), torso, 'head.png', c.head.pivot, rel(c.head.at), dir);
+  const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', L.thighBack.prox, rel(c.hipBack), dir);
+  const shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', L.shinBack.prox, delta(L.thighBack, 'prox', 'distal'), dir);
+  const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', L.thighFront.prox, rel(c.hipFront), dir);
+  const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', L.shinFront.prox, delta(L.thighFront, 'prox', 'distal'), dir);
+  const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', L.armBackUpper.prox, rel(c.shBack), dir);
+  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', L.armBackFore.prox, delta(L.armBackUpper, 'prox', 'distal'), dir);
+  const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', L.armFrontUpper.prox, rel(c.shFront), dir);
+  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', L.armFrontFore.prox, delta(L.armFrontUpper, 'prox', 'distal'), dir);
+  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', c.sword.pivot, delta(L.armFrontFore, 'prox', 'hand'), dir);
   const swordImg = sword.querySelector('img');
-  swordImg.style.transform = 'scale(0.55) rotate(-18deg)';
-  swordImg.style.transformOrigin = '65px 70px';
-  return { torso, head, thighB, shinB, thighF, shinF, armB, foreB, armF, foreF, sword };
+  swordImg.style.transform = `scale(${c.sword.scale}) rotate(${c.sword.rot}deg)`;
+  swordImg.style.transformOrigin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
+  return { torso, head, cape, thighB, shinB, thighF, shinF, armB, foreB, armF, foreF, sword };
 }
-const nodes = buildWarrior(rig, '');
-const demoNodes = buildWarrior(demoRig, 'demo-');
+let nodes = null;
+let demoNodes = null;
+function mountCostume(id) {
+  const c = costumeOf(id);
+  costumeId = c.id;
+  BASE = basesFor(c);
+  const fit = String(c.fit);
+  rig.style.setProperty('--rig-fit', fit);
+  demoRig.style.setProperty('--rig-fit', fit);
+  rig.replaceChildren();
+  demoRig.replaceChildren();
+  nodes = buildPuppet(rig, '', c);
+  demoNodes = buildPuppet(demoRig, 'demo-', c);
+  try { sessionStorage.setItem('piying-costume', costumeId); } catch (e) {}
+  if (labelsReady) refreshCostumeLabels();
+}
+let labelsReady = false;
+function refreshCostumeLabels() {
+  const word = costumeWord();
+  const chip = $('poseChip');
+  if (chip && game.phase === 'demo') chip.textContent = '你嘅' + word;
+  const enc = $('encourage');
+  if (enc && (enc.textContent === '睇住示範，跟住武將做。' || enc.textContent === '睇住示範，跟住女將做。')) {
+    enc.textContent = followEncourage();
+  }
+  const b = $('banner');
+  if (b && !b.hidden && (b.textContent.includes('武將') || b.textContent.includes('女將'))) {
+    b.textContent = b.textContent.replace(/武將|女將/g, word);
+    bannerKey = (b.classList.contains('info') ? 'info' : '') + b.textContent;
+  }
+}
+function costumeSwitchAllowed() {
+  return game.phase !== 'live' && game.phase !== 'countdown';
+}
+function setCostume(id) {
+  if (!COSTUMES[id] || id === costumeId) return;
+  mountCostume(id);
+  const note = costumeId === 'nvjiang' ? '轉咗做女將。' : '轉咗做武將。';
+  setBanner(note, 'info');
+  clearTimeout(setCostume.timer);
+  setCostume.timer = setTimeout(() => {
+    const b = $('banner');
+    if (b && b.textContent === note) setBanner('');
+  }, 1600);
+}
+function toggleCostume() {
+  if (!costumeSwitchAllowed()) return;
+  setCostume(costumeId === 'nvjiang' ? 'wujiang' : 'nvjiang');
+}
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
 function setDemoDrop(dropPct) {
@@ -1432,8 +1578,9 @@ function playerPose() {
   };
 }
 
+let poseOverride = null;
 function renderPuppet() {
-  const squat = applyPose(nodes, playerPose());
+  const squat = applyPose(nodes, poseOverride || playerPose());
   const ox = clamp(puppet.sway, -0.1, 0.1);
   const oy = clamp(puppet.stageY, -0.05, 0.05);
   rig.style.left = `calc(50% + ${ox * 100}%)`;
@@ -1600,10 +1747,18 @@ function lerpPose(a, b, t) {
   return out;
 }
 function tickDemo(now) {
+  if (demo.hold === 'rest') {
+    demo.level = game.level;
+    demo.pose = basePose();
+    applyDemoPose(demo.pose);
+    const chip = $('demoChip');
+    if (chip) chip.textContent = `示範：${LEVELS[game.level].name}`;
+    return;
+  }
   if (demo.level !== game.level) {
     demo.level = game.level;
     demo.t = 0;
-    demo.hold = '';
+    if (!demo.lockHold) demo.hold = '';
   }
   const loop = LOOPS[LEVELS[game.level].id];
   const total = loop.reduce((s, name) => s + CLIPS[name].dur, 0);
@@ -1854,7 +2009,7 @@ function stepCharge(met, now) {
 
 function showLevelChrome() {
   const lv = LEVELS[game.level];
-  $('poseChip').textContent = (game.phase === 'demo' ? '示範：' : '') + lv.name;
+  $('poseChip').textContent = game.phase === 'demo' ? ('你嘅' + costumeWord()) : lv.name;
   $('levelLine').textContent = `第 ${playableIndex()} 關　${lv.name}`;
   $('levelHint').textContent = lv.hint;
   const again = game.phase === 'complete' || isLastPlayable();
@@ -1907,7 +2062,7 @@ function beginLevel(i) {
   resetMotion();
   $('countOverlay').hidden = true;
   showLevelChrome();
-  $('encourage').textContent = '睇住示範，跟住武將做。';
+  $('encourage').textContent = followEncourage();
   paintScore(null, null, null, false);
   paintCharge(0, false, false);
   const pop = $('starPop');
@@ -2113,6 +2268,7 @@ function loop() {
   } else drivePuppet(null, null, now);
   renderPuppet();
   gameTick(now);
+  pollClap(now);
 }
 
 const sound = { muted: false, ctx: null, lastCharge: 0, lastSpoken: '' };
@@ -2165,6 +2321,7 @@ function ding() {
   setTimeout(() => tone(784, 0.2, 'sine', 0.16), 110);
 }
 function applause() {
+  suppressClap(1000);
   if (sound.muted) return;
   const ctx = resumeAudio();
   if (!ctx) return;
@@ -2250,6 +2407,7 @@ function playVoiceBuffer(key) {
 }
 function speak(text) {
   if (sound.muted || !text) return;
+  suppressClap(1600);
   stopVoice();
   sound.lastSpoken = text;
   const key = VOICE_LINES[text];
@@ -2366,6 +2524,260 @@ function setMuted(on) {
   if (sound.muted) stopVoice();
 }
 
+const clapGate = { noise: 0.02, prev: 0, lastOnset: 0, cooldownUntil: 0, refractoryUntil: 0, tracking: false, peak: 0, riseAt: 0, rejected: false, switch: false };
+const clapMic = { analyser: null, input: null, mute: null, freq: null, track: null, suppressUntil: 0 };
+
+function suppressClap(ms) {
+  const until = performance.now() + ms;
+  if (until > clapMic.suppressUntil) clapMic.suppressUntil = until;
+  clapGate.lastOnset = 0;
+  clapGate.tracking = false;
+  clapGate.switch = false;
+}
+function noteClapOnset(g, t) {
+  if (t < g.cooldownUntil) return;
+  const prev = g.lastOnset || 0;
+  if (prev && t - prev < 150) return;
+  if (prev && t - prev <= 800) {
+    g.lastOnset = 0;
+    g.cooldownUntil = t + 1100;
+    g.switch = true;
+    return;
+  }
+  g.lastOnset = t;
+}
+function stepClap(g, t, sample, allowed) {
+  const hf = Math.max(0, sample.hf || 0);
+  const low = Math.max(0, sample.low || 0);
+  const flat = sample.flat || 0;
+  if (hf < g.noise) g.noise = g.noise * 0.9 + hf * 0.1;
+  else g.noise = g.noise * 0.998 + hf * 0.002;
+  const thresh = Math.max(0.06, g.noise * 3.4);
+  const prev = g.prev || 0;
+  const clapLike = flat >= 0.2 && hf > low * 0.45;
+  const sudden = hf >= thresh && hf >= prev * 1.75 && (hf - prev) >= 0.03;
+  if (!allowed) {
+    g.tracking = false;
+    g.lastOnset = 0;
+    g.switch = false;
+  } else if (!g.tracking) {
+    if (sudden && clapLike && t >= g.refractoryUntil) {
+      g.tracking = true;
+      g.rejected = false;
+      g.peak = hf;
+      g.riseAt = t;
+    }
+  } else {
+    if (hf > g.peak) g.peak = hf;
+    const age = t - g.riseAt;
+    if (hf >= thresh && !clapLike) g.rejected = true;
+    if (age > 125) g.rejected = true;
+    const dropped = hf < Math.max(thresh * 0.8, g.peak * 0.4);
+    if (dropped || age > 125) {
+      const ok = !g.rejected && age <= 115 && g.peak >= thresh;
+      g.tracking = false;
+      g.refractoryUntil = t + 140;
+      if (ok) noteClapOnset(g, t);
+    }
+  }
+  g.prev = hf;
+  const fire = !!g.switch;
+  g.switch = false;
+  return !!fire && !!allowed;
+}
+function readClapSample() {
+  const analyser = clapMic.analyser;
+  const freq = clapMic.freq;
+  if (!analyser || !freq) return null;
+  analyser.getByteFrequencyData(freq);
+  const rate = (sound.ctx && sound.ctx.sampleRate) || 48000;
+  const binHz = rate / analyser.fftSize;
+  let low = 0, lowN = 0, high = 0, highN = 0, logSum = 0, sum = 0, n = 0;
+  for (let i = 0; i < freq.length; i++) {
+    const hz = i * binHz;
+    const m = freq[i] / 255;
+    if (hz < 90) continue;
+    if (hz < 1600) { low += m; lowN++; }
+    if (hz >= 1800 && hz <= 8500) { high += m; highN++; }
+    if (hz >= 400 && hz <= 8500) {
+      const v = Math.max(m, 1e-4);
+      logSum += Math.log(v);
+      sum += v;
+      n++;
+    }
+  }
+  const hf = highN ? high / highN : 0;
+  const lf = lowN ? low / lowN : 0;
+  const flat = n && sum > 0 ? Math.exp(logSum / n) / (sum / n) : 0;
+  return { hf, low: lf, flat };
+}
+function pollClap(now) {
+  if (state.micStatus !== 'live' || !clapMic.analyser) return;
+  const sample = readClapSample();
+  if (!sample) return;
+  const allowed = costumeSwitchAllowed() && now >= clapMic.suppressUntil && !voiceSource;
+  if (stepClap(clapGate, now, sample, allowed)) toggleCostume();
+}
+function releaseMic() {
+  const track = clapMic.track;
+  clapMic.track = null;
+  if (track) track.onended = null;
+  try { clapMic.input && clapMic.input.disconnect(); } catch (e) {}
+  try { clapMic.mute && clapMic.mute.disconnect(); } catch (e) {}
+  try { clapMic.analyser && clapMic.analyser.disconnect(); } catch (e) {}
+  clapMic.input = null;
+  clapMic.analyser = null;
+  clapMic.mute = null;
+  clapMic.freq = null;
+}
+function bindMic(stream) {
+  releaseMic();
+  const tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+  const track = tracks[0];
+  if (!track || track.readyState !== 'live') {
+    state.micStatus = 'denied';
+    updateMicBanner();
+    return;
+  }
+  const ctx = resumeAudio();
+  if (!ctx) {
+    state.micStatus = 'denied';
+    updateMicBanner();
+    return;
+  }
+  try {
+    const source = ctx.createMediaStreamSource(new MediaStream([track]));
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.2;
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    source.connect(analyser);
+    analyser.connect(mute);
+    mute.connect(ctx.destination);
+    clapMic.input = source;
+    clapMic.analyser = analyser;
+    clapMic.mute = mute;
+    clapMic.freq = new Uint8Array(analyser.frequencyBinCount);
+    clapMic.track = track;
+    state.micStatus = 'live';
+    track.onended = () => {
+      if (clapMic.track !== track) return;
+      state.micStatus = 'denied';
+      releaseMic();
+      updateMicBanner();
+    };
+  } catch (e) {
+    state.micStatus = 'denied';
+    releaseMic();
+  }
+  updateMicBanner();
+}
+function initialCostumeId() {
+  try {
+    const q = new URLSearchParams(location.search).get('costume');
+    if (q === 'nvjiang' || q === 'wujiang') return q;
+    const saved = sessionStorage.getItem('piying-costume');
+    if (saved === 'nvjiang' || saved === 'wujiang') return saved;
+  } catch (e) {}
+  return 'wujiang';
+}
+function freshClapGate() {
+  return { noise: 0.02, prev: 0, lastOnset: 0, cooldownUntil: 0, refractoryUntil: 0, tracking: false, peak: 0, riseAt: 0, rejected: false, switch: false };
+}
+function runClapSequence(frames) {
+  const g = freshClapGate();
+  const hits = [];
+  for (const frame of frames) {
+    if (stepClap(g, frame.t, frame, frame.allowed !== false)) hits.push(frame.t);
+  }
+  return hits;
+}
+function clapFrames(spec) {
+  const frames = [];
+  const end = spec.end || 3000;
+  for (let t = 0; t <= end; t += 20) {
+    let hf = 0.01, low = 0.01, flat = 0.3, allowed = spec.allowed !== false;
+    for (const burst of spec.bursts || []) {
+      if (t >= burst.at && t < burst.at + (burst.dur || 40)) {
+        hf = burst.hf;
+        low = burst.low;
+        flat = burst.flat;
+      }
+    }
+    if (spec.block && spec.block(t)) allowed = false;
+    frames.push({ t, hf, low, flat, allowed });
+  }
+  return frames;
+}
+function runClapSelfTest() {
+  const cases = [
+    {
+      name: 'two claps 300ms apart switch once',
+      spec: { bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 520, hf: 0.4, low: 0.04, flat: 0.6 },
+      ] },
+      expect: 1,
+    },
+    {
+      name: 'cooldown blocks a second pair',
+      spec: { end: 2200, bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
+        { at: 700, hf: 0.45, low: 0.04, flat: 0.6 },
+        { at: 980, hf: 0.45, low: 0.04, flat: 0.6 },
+      ] },
+      expect: 1,
+    },
+    {
+      name: 'pair after cooldown can switch again',
+      spec: { end: 3200, bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
+        { at: 1900, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 2250, hf: 0.4, low: 0.04, flat: 0.6 },
+      ] },
+      expect: 2,
+    },
+    {
+      name: 'sustained speech does not switch',
+      spec: { bursts: [{ at: 200, dur: 500, hf: 0.28, low: 0.22, flat: 0.08 }] },
+      expect: 0,
+    },
+    {
+      name: 'claps 80ms apart are one burst',
+      spec: { bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 280, hf: 0.4, low: 0.04, flat: 0.6 },
+      ] },
+      expect: 0,
+    },
+    {
+      name: 'claps 1s apart are too far',
+      spec: { end: 2000, bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 1300, hf: 0.42, low: 0.04, flat: 0.62 },
+      ] },
+      expect: 0,
+    },
+    {
+      name: 'scoring blocks the switch',
+      spec: { bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
+      ], block: () => true },
+      expect: 0,
+    },
+  ];
+  const failures = [];
+  for (const c of cases) {
+    const hits = runClapSequence(clapFrames(c.spec));
+    if (hits.length !== c.expect) failures.push({ name: c.name, hits, expect: c.expect });
+  }
+  return { ok: failures.length === 0, failures };
+}
+
 $('btnStart').onclick = () => { unlockAudio(); startCamera(); };
 $('btnStop').onclick = () => stopCamera(false);
 $('btnMirror').onclick = () => { state.mirror = !state.mirror; state.mirrorTouched = true; updateMirrorUI(); };
@@ -2390,11 +2802,20 @@ preloadVoices();
 try { game.halfBody = sessionStorage.getItem('piying-half-body') === '1'; } catch (e) {}
 updateHalfButton();
 $('banner').hidden = true;
+labelsReady = true;
+mountCostume(initialCostumeId());
+const bootPose = new URLSearchParams(location.search).get('pose');
+if (bootPose === 'raise') poseOverride = basePose({ elevR: 2.62, bendR: 0.5, elevL: 1.2 });
+else if (bootPose === 'rest') poseOverride = basePose();
+if (bootPose === 'rest') { demo.hold = 'rest'; demo.lockHold = true; }
 beginLevel(0);
+const bootQuery = new URLSearchParams(location.search);
 const initProblem = environmentProblem();
-if (initProblem) showError(...initProblem); else loadModel().catch(() => {});
+if (!bootQuery.has('nomodel')) {
+  if (initProblem) showError(...initProblem); else loadModel().catch(() => {});
+}
 startLoop();
-if (new URLSearchParams(location.search).has('autostart')) startCamera();
+if (bootQuery.has('autostart')) startCamera();
 
 function liveTracks() {
   return state.stream ? state.stream.getTracks().filter((t) => t.readyState === 'live').length : 0;
@@ -2412,6 +2833,8 @@ window.__puppet = {
       cameraVisible: videoStyle.display !== 'none' && videoStyle.opacity !== '0' && cam.width > 40 && cam.height > 40,
       parts: rig.querySelectorAll('img').length,
       cape: !!document.getElementById('j-cape'),
+      costume: costumeId,
+      micStatus: state.micStatus,
       game: {
         level: game.level,
         name: LEVELS[game.level].name,
@@ -2459,9 +2882,21 @@ window.__puppet = {
   skeleton,
   beginLevel,
   jumpToLive,
-  seekDemo(name) { demo.hold = name; demo.level = game.level; },
-  releaseDemo() { demo.hold = ''; },
+  seekDemo(name) { demo.hold = name; demo.lockHold = true; demo.level = game.level; },
+  releaseDemo() { demo.hold = ''; demo.lockHold = false; },
+  setCostume,
+  toggleCostume,
+  stepClap,
+  runClapSelfTest,
 };
+if (new URLSearchParams(location.search).has('claptest')) {
+  const report = runClapSelfTest();
+  document.title = report.ok ? 'CLAP_OK' : 'CLAP_FAIL';
+  const pre = document.createElement('pre');
+  pre.id = 'claptest';
+  pre.textContent = JSON.stringify(report);
+  document.body.appendChild(pre);
+}
 </script>
 </body>
 </html>
