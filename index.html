@@ -1336,6 +1336,18 @@ const ang = (dy, dx) => Math.atan2(dy, dx) * DEG;
 
 // Painted pivots, measured on each costume's cropped PNGs. Distal is where the next piece hinges.
 // 武將 numbers are unchanged. 女將 pivots were measured on parts/nvjiang (gold fastener holes).
+// 女將手臂組裝。老師微調只改呢組：縮放、上臂裁底、手肘圓紋、肩接點。
+const NVJIANG_ARM = {
+  ARM_SCALE: 0.80,
+  clipBottom: 36, // inset(0 0 N% 0 round clipRound)，截走手肘圓紋以下的長袖
+  clipRound: 14,
+  // 手肘圓紋中心（上臂圖座標）。前臂由呢度接出，唔再接底端金扣。
+  frontDistal: [136, 220],
+  backDistal: [78, 216],
+  // 肩接點（軀幹圖座標）。相對肩圓點向內收，避免雙層肩甲把臂撐出。
+  shFront: [222, 74],
+  shBack: [124, 76],
+};
 function baseOf(spec, a, b) {
   const p = spec[a], q = spec[b];
   return ang(q[1] - p[1], q[0] - p[0]);
@@ -1363,19 +1375,18 @@ const COSTUMES = {
   },
   nvjiang: {
     id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72,
-    // 上臂一節、前臂連拳一節，金圈仍然對正，沒有獨立手掌。組起來偏長，兩臂連劍一齊收到 0.88。
-    armScale: 0.88,
+    arm: NVJIANG_ARM,
     // Plume hangs behind the neck. No collar piece on this sheet.
     cape: { pivot: [197, 17], at: [150, 20] },
     torsoPivot: [189, 263],
     collar: null,
     head: { pivot: [173, 403], at: [189, 16] },
     hipBack: [95, 287], hipFront: [266, 287],
-    shBack: [106, 73], shFront: [240, 71],
+    shBack: NVJIANG_ARM.shBack, shFront: NVJIANG_ARM.shFront,
     limb: {
-      armFrontUpper: { prox: [64, 28], distal: [65, 365] },
+      armFrontUpper: { prox: [64, 28], distal: NVJIANG_ARM.frontDistal },
       armFrontFore: { prox: [275, 34], hand: [56, 145] },
-      armBackUpper: { prox: [118, 27], distal: [134, 362] },
+      armBackUpper: { prox: [118, 27], distal: NVJIANG_ARM.backDistal },
       armBackFore: { prox: [31, 34], hand: [250, 145] },
       thighFront: { prox: [89, 28], distal: [120, 261] },
       thighBack: { prox: [140, 28], distal: [117, 263] },
@@ -1444,22 +1455,34 @@ function buildPuppet(parent, prefix, c) {
   }
   if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir);
   const head = makeJoint(id('j-head'), torso, 'head.png', c.head.pivot, rel(c.head.at), dir);
+  const arm = c.arm || null;
+  const scaled = (d) => (arm ? [d[0] * arm.ARM_SCALE, d[1] * arm.ARM_SCALE] : d);
   const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', L.thighBack.prox, rel(c.hipBack), dir);
   const shinB = makeJoint(id('j-shin-b'), thighB, 'shin-back.png', L.shinBack.prox, delta(L.thighBack, 'prox', 'distal'), dir);
   const thighF = makeJoint(id('j-thigh-f'), parent, 'thigh-front.png', L.thighFront.prox, rel(c.hipFront), dir);
   const shinF = makeJoint(id('j-shin-f'), thighF, 'shin-front.png', L.shinFront.prox, delta(L.thighFront, 'prox', 'distal'), dir);
   const armB = makeJoint(id('j-arm-b'), torso, 'arm-back-upper.png', L.armBackUpper.prox, rel(c.shBack), dir);
-  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', L.armBackFore.prox, delta(L.armBackUpper, 'prox', 'distal'), dir);
+  const foreB = makeJoint(id('j-fore-b'), armB, 'arm-back-fore.png', L.armBackFore.prox, scaled(delta(L.armBackUpper, 'prox', 'distal')), dir);
   const armF = makeJoint(id('j-arm-f'), torso, 'arm-front-upper.png', L.armFrontUpper.prox, rel(c.shFront), dir);
-  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', L.armFrontFore.prox, delta(L.armFrontUpper, 'prox', 'distal'), dir);
-  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', c.sword.pivot, delta(L.armFrontFore, 'prox', 'hand'), dir);
+  const foreF = makeJoint(id('j-fore-f'), armF, 'arm-front-fore.png', L.armFrontFore.prox, scaled(delta(L.armFrontUpper, 'prox', 'distal')), dir);
+  const sword = makeJoint(id('j-sword'), foreF, 'sword.png', c.sword.pivot, scaled(delta(L.armFrontFore, 'prox', 'hand')), dir);
   const swordImg = sword.querySelector('img');
-  swordImg.style.transform = `scale(${c.sword.scale}) rotate(${c.sword.rot}deg)`;
+  const swordScale = c.sword.scale * (arm ? arm.ARM_SCALE : 1);
+  swordImg.style.transform = `scale(${swordScale}) rotate(${c.sword.rot}deg)`;
   swordImg.style.transformOrigin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
-  if (c.armScale && c.armScale !== 1) {
-    const s = String(c.armScale);
-    armB.dataset.armScale = s;
-    armF.dataset.armScale = s;
+  if (arm) {
+    const fitArm = (node, pivot, clip) => {
+      const img = node.querySelector('img');
+      img.style.transform = `scale(${arm.ARM_SCALE})`;
+      img.style.transformOrigin = pivot[0] + 'px ' + pivot[1] + 'px';
+      if (clip) img.style.clipPath = `inset(0 0 ${arm.clipBottom}% 0 round ${arm.clipRound}px)`;
+    };
+    fitArm(armB, L.armBackUpper.prox, true);
+    fitArm(foreB, L.armBackFore.prox, false);
+    fitArm(armF, L.armFrontUpper.prox, true);
+    fitArm(foreF, L.armFrontFore.prox, false);
+    const torsoImg = [...torso.children].find((el) => el.tagName === 'IMG');
+    if (torsoImg) torso.insertBefore(armB, torsoImg);
   }
   return { torso, head, cape, thighB, shinB, thighF, shinF, armB, foreB, armF, foreF, sword };
 }
@@ -1508,10 +1531,7 @@ function setCostume(id) {
 function toggleCostume() {
   setCostume(costumeId === 'nvjiang' ? 'wujiang' : 'nvjiang');
 }
-function spin(node, deg) {
-  const s = node.dataset.armScale;
-  node.style.transform = s ? `rotate(${deg}deg) scale(${s})` : `rotate(${deg}deg)`;
-}
+function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
 function setDemoDrop(dropPct) {
   demoRig.style.marginTop = '0px';
