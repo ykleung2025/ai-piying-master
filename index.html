@@ -105,14 +105,6 @@
   }
   .banner[hidden] { display: none; }
   .banner.info { background: rgba(74,168,255,.94); color: #00203d; }
-  .mic-banner {
-    position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
-    background: rgba(255,176,32,.96); color: #2b1a00; font-weight: 800;
-    padding: 8px 14px; border-radius: 16px; z-index: 4; pointer-events: none;
-    max-width: calc(100% - 20px); text-align: center; line-height: 1.3;
-    font-size: clamp(.82rem, 1.5vw, 1.05rem);
-  }
-  .mic-banner[hidden] { display: none; }
   .cam-panel {
     display: flex; flex-direction: column; gap: 0;
     width: 100%; height: 100%; min-width: 0; min-height: 0; position: relative; opacity: 1;
@@ -315,7 +307,6 @@
       <div class="pose-chip" id="poseChip">你嘅武將</div>
       <div class="count-overlay" id="countOverlay" hidden><span id="countNum">3</span></div>
       <div class="banner" id="banner" hidden role="status"></div>
-      <div class="mic-banner" id="micBanner" hidden>請允許麥克風，先可以拍兩下手換造型。</div>
       <div class="overlay" id="overlayBusy" hidden>
         <div class="card"><div class="spinner"></div><h2 id="busyTitle">載入中…</h2><p id="busyText"></p><div class="progress" id="busyProgress" hidden><i id="busyBar"></i></div></div>
       </div>
@@ -394,6 +385,7 @@
     <div class="teacher-row">
       <button class="btn" id="btnHalf" type="button" aria-pressed="false">全身模式</button>
       <button class="btn" id="btnMute" type="button" aria-pressed="false">聲效：開</button>
+      <button class="btn" id="btnClap" type="button" aria-pressed="true">拍手換造型：開</button>
     </div>
     <div class="corner-stats" aria-label="狀態">
       <div class="stat"><div class="k">FPS（每秒分析）</div><div class="v" id="stFps">—</div></div>
@@ -518,7 +510,6 @@ const state = {
   absentSince: null, lastInferAt: 0,
   wakeLock: null, starting: false, mode: 'formal',
   useInject: false, injected: null, injectedWorld: null,
-  micStatus: 'unknown',
 };
 const visible = new Array(33).fill(false);
 const smoothed = new Array(33).fill(null);
@@ -597,10 +588,12 @@ const jointEls = {};
 })();
 
 let bannerKey = '';
-function setBanner(text, kind) {
-  const key = text ? kind + text : '';
-  if (key === bannerKey) return;
+let bannerUntil = 0;
+function setBanner(text, kind, holdMs) {
+  const key = text ? (kind || '') + text : '';
+  if (key === bannerKey && !(holdMs > 0)) return;
   bannerKey = key;
+  bannerUntil = holdMs > 0 ? performance.now() + holdMs : 0;
   const b = $('banner');
   if (!text) { b.hidden = true; return; }
   b.hidden = false; b.textContent = text;
@@ -880,48 +873,13 @@ function cameraErrorInfo(e) {
 function baseVideoConstraints() {
   return { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
 }
-function updateMicBanner() {
-  const el = $('micBanner');
-  if (!el) return;
-  el.hidden = !(state.camStatus === 'on' && state.micStatus !== 'live');
-}
-async function getAV(video) {
-  const audioOpts = [
-    { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    true,
-  ];
-  let audioErr = null;
-  for (const audio of audioOpts) {
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio, video });
-    } catch (e) {
-      audioErr = e;
-      const name = e && e.name;
-      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') continue;
-      break;
-    }
-  }
-  state.micStatus = 'denied';
-  try {
-    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
-  } catch (e) {
-    const name = e && e.name;
-    if (audioErr && (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError')) throw audioErr;
-    throw e;
-  }
-}
 async function openStream(videoConstraints) {
   const video = { ...baseVideoConstraints(), ...videoConstraints };
   try {
-    return await getAV(video);
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
   } catch (e) {
     if (e && (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError')) {
-      state.micStatus = 'denied';
-      try {
-        return await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-      } catch (e2) {
-        return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-      }
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
     }
     throw e;
   }
@@ -962,7 +920,6 @@ async function attachStream(stream) {
   await video.play();
   state.lastVideoTime = -1;
   layoutCanvases();
-  bindMic(stream);
 }
 async function startCamera() {
   if (state.starting || state.camStatus === 'on') return;
@@ -971,7 +928,7 @@ async function startCamera() {
   state.starting = true;
   clearError();
   setCamStatus('starting');
-  setBusy('正在開啟鏡頭', '如瀏覽器詢問，請按「允許」使用相機同麥克風。');
+  setBusy('正在開啟鏡頭', '如瀏覽器詢問，請按「允許」使用相機。');
   const streamPromise = openStream({ facingMode: { ideal: state.facingMode } });
   const modelP = loadModel();
   modelP.catch(() => {});
@@ -989,7 +946,6 @@ async function startCamera() {
   }
   state.starting = false;
   setCamStatus('on');
-  updateMicBanner();
   refreshDevices();
   requestWakeLock();
   if (!state.running) startLoop();
@@ -1003,7 +959,6 @@ async function startCamera() {
 function stopCamera(silent) {
   cancelAnimationFrame(state.rafId);
   state.running = false;
-  releaseMic();
   stopTracks(state.stream);
   state.stream = null;
   video.pause();
@@ -1013,8 +968,6 @@ function stopCamera(silent) {
   releaseWakeLock();
   state.fps = 0; state.personDetected = false; state.rawCount = 0;
   setStat('stFps', '—'); setStat('stPerson', '—', ''); setStat('stKp', '— / 33'); setStat('stConf', '—');
-  state.micStatus = 'unknown';
-  updateMicBanner();
   if (!silent) { setCamStatus('stopped'); showOverlay(null); setBanner(`鏡頭已停止。${costumeWord()}皮影會回到休息姿勢。`, 'info'); }
   startLoop();
 }
@@ -1030,7 +983,7 @@ async function switchCamera() {
     if (knownFacing) {
       const next = knownFacing === 'environment' ? 'user' : 'environment';
       try {
-        stream = await getAV({ ...baseVideoConstraints(), facingMode: { exact: next } });
+        stream = await openStream({ facingMode: { exact: next } });
         state.facingMode = next;
       } catch { stream = null; }
     }
@@ -1041,14 +994,14 @@ async function switchCamera() {
       const nextDev = list[(idx + 1) % Math.max(1, list.length)];
       stream = await openStream({ deviceId: { exact: nextDev.deviceId } });
     }
-    await attachStream(stream); setCamStatus('on'); updateMicBanner(); showOverlay(state.landmarker ? null : 'busy');
+    await attachStream(stream); setCamStatus('on'); showOverlay(state.landmarker ? null : 'busy');
   } catch (e) {
     console.error('[皮影] 切換鏡頭失敗', e);
     if (stream) stopTracks(stream);
     state.facingMode = prevFacing;
     try {
       stream = await openStream(prevDevice ? { deviceId: { exact: prevDevice } } : { facingMode: { ideal: prevFacing } });
-      await attachStream(stream); setCamStatus('on'); updateMicBanner();
+      await attachStream(stream); setCamStatus('on');
       setBanner('未能切換到另一個鏡頭，已回復原本的鏡頭。', '');
     } catch (e2) { showError(...cameraErrorInfo(e2)); setCamStatus('error'); }
   }
@@ -1171,7 +1124,7 @@ function updatePersonUI(detected) {
   if (state.camStatus !== 'on') return;
   if (!state.landmarker && !state.useInject) return;
   if (!detected) setBanner(`未見到人：${costumeWord()}皮影會慢慢回到休息姿勢`, '');
-  else setBanner('');
+  else if (!(bannerUntil && performance.now() < bannerUntil)) setBanner('');
 }
 
 function pix(p, w, h) {
@@ -1428,6 +1381,10 @@ function baseOf(spec, a, b) {
   const p = spec[a], q = spec[b];
   return ang(q[1] - p[1], q[0] - p[0]);
 }
+// 女將、刀將武器休息角（度）。柄嘅 transform-origin 仍然鎖喺手心，呢個數只轉尖嘅方向。
+// 數值係對過休息姿勢：尖向地下、刃向外。武將唔用呢兩個數。對過畫面之後，預期可以再 ±15° 微調。
+const NVJIANG_WEAPON_ROT_DEG = 60;
+const DAOJIANG_WEAPON_ROT_DEG = 90;
 const COSTUMES = {
   wujiang: {
     id: 'wujiang', dir: 'parts/', fit: 1, cape: null,
@@ -1469,7 +1426,7 @@ const COSTUMES = {
       shinFront: { prox: [52, 29], axis: [62, 150] },
       shinBack: { prox: [173, 29], axis: [163, 150] },
     },
-    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0 },
+    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0, rest: NVJIANG_WEAPON_ROT_DEG },
   },
   daojiang: {
     id: 'daojiang', dir: 'parts/daojiang/', fit: 0.42,
@@ -1492,7 +1449,7 @@ const COSTUMES = {
       shinFront: { prox: [98, 29], axis: [104, 180] },
       shinBack: { prox: [193, 28], axis: [183, 180] },
     },
-    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0 },
+    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0, rest: DAOJIANG_WEAPON_ROT_DEG },
   },
 };
 let costumeId = 'wujiang';
@@ -1526,6 +1483,7 @@ function basesFor(c) {
     shinFront: shinBase(L.shinFront, c.shinFront),
     shinBack: shinBase(L.shinBack, c.shinBack),
     sword: c.sword.base,
+    swordRest: c.sword.rest || 0,
   };
 }
 
@@ -1675,19 +1633,21 @@ function refreshCostumeLabels() {
     bannerKey = (b.classList.contains('info') ? 'info' : '') + b.textContent;
   }
 }
-function setCostume(id) {
+function setCostume(id, opts) {
   if (!COSTUMES[id] || id === costumeId) return;
   mountCostume(id);
-  const note = `轉咗做${costumeWord()}。`;
-  setBanner(note, 'info');
+  const clap = !!(opts && opts.clap);
+  const note = clap ? '換咗新造型！' : `轉咗做${costumeWord()}。`;
+  setBanner(note, 'info', 1600);
+  if (clap) costumeSwitchSfx();
   clearTimeout(setCostume.timer);
   setCostume.timer = setTimeout(() => {
     const b = $('banner');
     if (b && b.textContent === note) setBanner('');
   }, 1600);
 }
-function toggleCostume() {
-  setCostume(costumeAfter(costumeId));
+function toggleCostume(fromClap) {
+  setCostume(costumeAfter(costumeId), fromClap ? { clap: true } : null);
 }
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
@@ -1700,6 +1660,29 @@ function spinLinked(thighNode, shinNode, thighWorld, shinWorld, thighBase, shinB
   const shinRot = shinWorld - shinBase - thighRot;
   spin(thighNode, thighRot);
   spin(shinNode, shinRot);
+}
+function kickLegWorld(pose) {
+  const lift = Math.max(0, Math.min(1, pose.liftR || 0));
+  const thighR = pose.thighR || 0;
+  // 踢出格 liftR 0.38、thighR 0.60 → 大腿離直垂 45°。
+  // liftR 0.35–0.42 同 thighR 0.55–0.65 會落喺大約 40°–50°，明顯低過水平。
+  const liftSpan = lift / 0.38;
+  const thighAim = 40 + (thighR - 0.55) * 100;
+  const reach = Math.max(0, Math.min(58, liftSpan * thighAim));
+  const bend = Math.max(0, (pose.kneeR || 0) * DEG);
+  const shinReach = Math.max(0, reach - Math.min(bend, reach));
+  const rest = Math.max(0, 1 - lift / 0.15);
+  const thighFrom = reach + rest * 2;
+  const shinFrom = Math.max(0, shinReach - rest);
+  return {
+    thigh: 90 - thighFrom,
+    shin: 90 - shinFrom,
+    backThigh: 91,
+    backShin: 91,
+    fromVert: thighFrom,
+    shinFrom,
+    reach,
+  };
 }
 function applyDemoPose(pose) {
   applyPose(demoNodes, pose);
@@ -1721,6 +1704,15 @@ function applyDemoPose(pose) {
     setDemoDrop(0);
     return;
   }
+  if (id === 'kick') {
+    const leg = kickLegWorld(pose);
+    // 支撐腳企實。squat 係 0，身體唔沉唔浮。
+    spinLinked(demoNodes.thighB, demoNodes.shinB, leg.backThigh, leg.backShin, BASE.thighBack, BASE.shinBack);
+    // 前小腿要減走大腿已經轉咗嘅角度，嵌套 transform 先至唔會反折膝頭。
+    spinLinked(demoNodes.thighF, demoNodes.shinF, leg.thigh, leg.shin, BASE.thighFront, BASE.shinFront);
+    setDemoDrop(0);
+    return;
+  }
   setDemoDrop(0);
 }
 
@@ -1734,7 +1726,8 @@ function applyPose(n, p) {
   spin(n.foreF, (front + p.bendR * DEG * 0.35) - BASE.armFrontFore);
   spin(n.armB, back - BASE.armBackUpper);
   spin(n.foreB, (back + p.bendL * DEG * 0.75) - BASE.armBackFore);
-  spin(n.sword, BASE.armFrontFore - BASE.sword);
+  // swordRest 係女將／刀將休息角。每幀同前臂一齊計，唔會被 spin 清走。武將呢個數係 0。
+  spin(n.sword, BASE.armFrontFore - BASE.sword + (BASE.swordRest || 0));
   const tFront = 90 - p.thighR * DEG;
   const tBack = 90 - p.thighL * DEG;
   const liftF = p.liftR || 0;
@@ -1914,7 +1907,14 @@ const CLIPS = {
     basePose({ liftR: 1, squat: 0, torso: 0, elevL: 1.65, elevR: 1.65 }),
     basePose({ liftR: 0, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
   ] },
-  kick: { name: '踢腳', dur: 2.4, frames: [basePose(), basePose({ liftR: 1, thighR: 1.15, thighL: -0.73, kneeR: 1.5, kneeL: 1.26, squat: 0.84, elevR: 1.42, elevL: 1.42 }), basePose()] },
+  // 雙腳落地 → 輕輕向前踢 → 停一停 → 慢慢放返落地。squat 必須係 0，支撐腳先至唔會沉。
+  kick: { name: '踢腳', dur: 4.2, frames: [
+    basePose({ liftR: 0, thighR: 0.2, thighL: -0.12, kneeR: 0.2, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+    basePose({ liftR: 0.38, thighR: 0.6, thighL: -0.12, kneeR: 0.05, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+    basePose({ liftR: 0.38, thighR: 0.6, thighL: -0.12, kneeR: 0.05, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+    basePose({ liftR: 0.18, thighR: 0.45, thighL: -0.12, kneeR: 0.55, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+    basePose({ liftR: 0, thighR: 0.2, thighL: -0.12, kneeR: 0.2, squat: 0, torso: 0, elevL: 1.22, elevR: 1.22 }),
+  ] },
 };
 const LOOPS = {
   raise: ['raise'],
@@ -1923,7 +1923,7 @@ const LOOPS = {
   oneleg: ['oneleg'],
   kick: ['kick'],
 };
-const demo = { t: 0, last: 0, level: -1, pose: basePose(), clip: '舉劍', hold: '' };
+const demo = { t: 0, last: 0, level: -1, pose: basePose(), clip: '舉劍', hold: '', holdRatio: 0.5 };
 
 function lerpPose(a, b, t) {
   const out = {};
@@ -1955,7 +1955,8 @@ function tickDemo(now) {
   const clock = demo.hold ? 0 : demo.t;
   const names = demo.hold ? [demo.hold] : loop;
   const span = demo.hold ? CLIPS[demo.hold].dur : total;
-  const at = demo.hold ? Math.min(CLIPS[demo.hold].dur * 0.5, CLIPS[demo.hold].dur - 0.05) : clock;
+  const holdRatio = demo.hold && typeof demo.holdRatio === 'number' ? demo.holdRatio : 0.5;
+  const at = demo.hold ? Math.min(Math.max(0, CLIPS[demo.hold].dur * holdRatio), Math.max(0, CLIPS[demo.hold].dur - 0.05)) : clock;
   if (!demo.hold) {
     for (const name of names) {
       const c = CLIPS[name];
@@ -2464,7 +2465,7 @@ function loop() {
   } else drivePuppet(null, null, now);
   renderPuppet();
   gameTick(now);
-  pollClap(now);
+  pollVisualClap(now);
 }
 
 const sound = { muted: false, ctx: null, lastCharge: 0, lastSpoken: '' };
@@ -2513,6 +2514,10 @@ function tone(freq, dur, type, gain) {
 function beep(n) {
   tone(n <= 1 ? 1040 : n === 2 ? 880 : 660, 0.14, 'sine', 0.16);
 }
+function costumeSwitchSfx() {
+  tone(1760, 0.04, 'square', 0.06);
+  setTimeout(() => tone(2340, 0.055, 'square', 0.045), 46);
+}
 function chargeCue(amount) {
   const now = performance.now();
   if (now - sound.lastCharge < 280) return;
@@ -2524,7 +2529,6 @@ function ding() {
   setTimeout(() => tone(784, 0.2, 'sine', 0.16), 110);
 }
 function applause() {
-  suppressClap(1000);
   if (sound.muted) return;
   const ctx = resumeAudio();
   if (!ctx) return;
@@ -2616,7 +2620,6 @@ function playVoiceBuffer(key) {
 }
 function speak(text) {
   if (sound.muted || !text) return;
-  suppressClap(1600);
   sound.lastSpoken = text;
   const key = VOICE_LINES[text];
   if (!key) return;
@@ -2731,160 +2734,269 @@ function setMuted(on) {
   if (sound.muted) stopVoice();
 }
 
-const clapGate = { noise: 0.02, prev: 0, lastOnset: 0, cooldownUntil: 0, refractoryUntil: 0, tracking: false, peak: 0, riseAt: 0, rejected: false, switch: false };
-const clapMic = { analyser: null, input: null, mute: null, freq: null, track: null, suppressUntil: 0 };
+const visualClap = { enabled: true, armed: false, armedAt: 0, cooldownUntil: 0 };
 
-function suppressClap(ms) {
-  const until = performance.now() + ms;
-  if (until > clapMic.suppressUntil) clapMic.suppressUntil = until;
-  clapGate.lastOnset = 0;
-  clapGate.tracking = false;
-  clapGate.switch = false;
+function updateClapButton() {
+  const b = $('btnClap');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(!!visualClap.enabled));
+  b.textContent = visualClap.enabled ? '拍手換造型：開' : '拍手換造型：關';
 }
-function noteClapOnset(g, t) {
-  if (t < g.cooldownUntil) return;
-  const prev = g.lastOnset || 0;
-  if (prev && t - prev < 150) return;
-  if (prev && t - prev <= 800) {
-    g.lastOnset = 0;
-    g.cooldownUntil = t + 1100;
-    g.switch = true;
-    return;
+function setVisualClap(on) {
+  visualClap.enabled = !!on;
+  if (!visualClap.enabled) visualClap.armed = false;
+  try { sessionStorage.setItem('piying-visual-clap', visualClap.enabled ? '1' : '0'); } catch (e) {}
+  updateClapButton();
+}
+function freshVisualClap() {
+  return { enabled: true, armed: false, armedAt: 0, cooldownUntil: 0 };
+}
+// 掌心：食指 19／20 睇到就用手腕同食指中點，否則用手腕。距離用肩寬 11–12 歸一。
+function visualClapSample(points) {
+  if (!points) return null;
+  const sL = points[11], sR = points[12];
+  const hipL = points[23], hipR = points[24];
+  const wL = points[15], wR = points[16];
+  if (!sL || !sR || !hipL || !hipR || !wL || !wR) return null;
+  const shoulderW = Math.hypot(sR.x - sL.x, sR.y - sL.y);
+  if (!(shoulderW > 1e-4)) return null;
+  const palm = (wrist, index) => index
+    ? { x: (wrist.x + index.x) / 2, y: (wrist.y + index.y) / 2 }
+    : { x: wrist.x, y: wrist.y };
+  const pL = palm(wL, points[19]);
+  const pR = palm(wR, points[20]);
+  return {
+    yL: pL.y,
+    yR: pR.y,
+    dist: Math.hypot(pR.x - pL.x, pR.y - pL.y),
+    shoulderW,
+    shY: (sL.y + sR.y) / 2,
+    hpY: (hipL.y + hipR.y) / 2,
+  };
+}
+// 打開之後先武裝。手仍然打開就刷新時間，700ms 只計「合上」嗰下，唔計攤開幾耐。
+function stepVisualClap(g, t, sample, enabled) {
+  const on = enabled == null ? g.enabled !== false : !!enabled;
+  if (!on) { g.armed = false; return false; }
+  if (t < (g.cooldownUntil || 0)) { g.armed = false; return false; }
+  if (!sample) { g.armed = false; return false; }
+  const w = sample.shoulderW;
+  const yTop = sample.shY - 0.3 * w;
+  const yBot = sample.hpY + 0.1 * w;
+  const chest = sample.yL >= yTop && sample.yL <= yBot && sample.yR >= yTop && sample.yR <= yBot;
+  const level = Math.abs(sample.yL - sample.yR) < 0.45 * w;
+  const open = sample.dist > 0.75 * w;
+  const closed = sample.dist < 0.38 * w;
+  if (!chest || !level) { g.armed = false; return false; }
+  if (open) {
+    g.armed = true;
+    g.armedAt = t;
+    return false;
   }
-  g.lastOnset = t;
+  if (g.armed && closed && t - g.armedAt <= 700) {
+    g.armed = false;
+    g.cooldownUntil = t + 1500;
+    return true;
+  }
+  if (g.armed && t - g.armedAt > 700) g.armed = false;
+  return false;
 }
-function stepClap(g, t, sample, allowed) {
-  const hf = Math.max(0, sample.hf || 0);
-  const low = Math.max(0, sample.low || 0);
-  const flat = sample.flat || 0;
-  if (hf < g.noise) g.noise = g.noise * 0.9 + hf * 0.1;
-  else g.noise = g.noise * 0.998 + hf * 0.002;
-  const thresh = Math.max(0.06, g.noise * 3.4);
-  const prev = g.prev || 0;
-  const clapLike = flat >= 0.2 && hf > low * 0.45;
-  const sudden = hf >= thresh && hf >= prev * 1.75 && (hf - prev) >= 0.03;
-  if (!allowed) {
-    g.tracking = false;
-    g.lastOnset = 0;
-    g.switch = false;
-  } else if (!g.tracking) {
-    if (sudden && clapLike && t >= g.refractoryUntil) {
-      g.tracking = true;
-      g.rejected = false;
-      g.peak = hf;
-      g.riseAt = t;
-    }
+function pollVisualClap(now) {
+  if (!visualClap.enabled) { visualClap.armed = false; return; }
+  if (state.camStatus !== 'on' && !state.useInject) return;
+  if (!state.personDetected) { visualClap.armed = false; return; }
+  if (stepVisualClap(visualClap, now, visualClapSample(smoothed), true)) toggleCostume(true);
+}
+function clapBody() {
+  return {
+    11: { x: 0.40, y: 0.38 }, 12: { x: 0.60, y: 0.38 },
+    23: { x: 0.44, y: 0.62 }, 24: { x: 0.56, y: 0.62 },
+  };
+}
+function clapHands(points, xL, yL, xR, yR, withIndex) {
+  const next = points.map((p) => (p ? { ...p } : null));
+  next[15] = { x: xL, y: yL };
+  next[16] = { x: xR, y: yR };
+  if (withIndex) {
+    next[19] = { x: xL - 0.02, y: yL - 0.02 };
+    next[20] = { x: xR + 0.02, y: yR - 0.02 };
   } else {
-    if (hf > g.peak) g.peak = hf;
-    const age = t - g.riseAt;
-    if (hf >= thresh && !clapLike) g.rejected = true;
-    if (age > 125) g.rejected = true;
-    const dropped = hf < Math.max(thresh * 0.8, g.peak * 0.4);
-    if (dropped || age > 125) {
-      const ok = !g.rejected && age <= 115 && g.peak >= thresh;
-      g.tracking = false;
-      g.refractoryUntil = t + 140;
-      if (ok) noteClapOnset(g, t);
+    next[19] = null;
+    next[20] = null;
+  }
+  return next;
+}
+function runClapSequence(samples) {
+  const g = freshVisualClap();
+  const hits = [];
+  for (const frame of samples) {
+    const enabled = frame.enabled !== false;
+    if (stepVisualClap(g, frame.t, frame.sample, enabled)) hits.push(frame.t);
+  }
+  return hits;
+}
+function runClapSelfTest() {
+  const failures = [];
+  const body = Array.from({ length: 33 }, () => null);
+  Object.assign(body, clapBody());
+  const openPts = clapHands(body, 0.30, 0.50, 0.70, 0.50, true);
+  const closePts = clapHands(body, 0.48, 0.50, 0.52, 0.50, true);
+  const open = visualClapSample(openPts);
+  const close = visualClapSample(closePts);
+  const wristOnly = visualClapSample(clapHands(body, 0.30, 0.50, 0.70, 0.50, false));
+  if (!open || !(open.dist > 0.75 * open.shoulderW)) failures.push({ name: 'open sample', open });
+  if (!close || !(close.dist < 0.38 * close.shoulderW)) failures.push({ name: 'close sample', close });
+  if (!open || Math.abs(open.yL - (openPts[15].y + openPts[19].y) / 2) > 1e-6) failures.push({ name: 'palm midpoint' });
+  if (!wristOnly || Math.abs(wristOnly.yL - 0.50) > 1e-6 || Math.abs(wristOnly.dist - 0.40) > 1e-6) {
+    failures.push({ name: 'wrist fallback', wristOnly });
+  }
+  const hit = (frames) => runClapSequence(frames);
+  const clap = [
+    { t: 0, sample: open },
+    { t: 220, sample: close },
+  ];
+  if (hit(clap).length !== 1) failures.push({ name: 'open then close switches once', hits: hit(clap) });
+  if (hit([{ t: 0, sample: close }, { t: 200, sample: close }]).length !== 0) {
+    failures.push({ name: 'closed without opening does not switch' });
+  }
+  const raise = visualClapSample(clapHands(body, 0.32, 0.16, 0.68, 0.16, false));
+  if (hit([{ t: 0, sample: open }, { t: 200, sample: raise }, { t: 400, sample: close }]).length !== 0) {
+    failures.push({ name: 'hands above shoulders do not switch' });
+  }
+  const hang = visualClapSample(clapHands(body, 0.32, 0.90, 0.68, 0.90, false));
+  if (hit([{ t: 0, sample: open }, { t: 180, sample: hang }, { t: 360, sample: close }]).length !== 0) {
+    failures.push({ name: 'idle hang does not switch' });
+  }
+  const uneven = visualClapSample(clapHands(body, 0.48, 0.40, 0.52, 0.58, false));
+  if (hit([{ t: 0, sample: open }, { t: 200, sample: uneven }]).length !== 0) {
+    failures.push({ name: 'uneven hands do not switch' });
+  }
+  const swing = visualClapSample(clapHands(body, 0.42, 0.18, 0.62, 0.55, false));
+  if (hit([{ t: 0, sample: open }, { t: 160, sample: swing }, { t: 320, sample: close }]).length !== 0) {
+    failures.push({ name: 'one hand raised does not switch' });
+  }
+  if (hit([{ t: 0, sample: open }, { t: 820, sample: close }]).length !== 0) {
+    failures.push({ name: 'close after 700ms does not switch' });
+  }
+  const heldOpen = [
+    { t: 0, sample: open },
+    { t: 900, sample: open },
+    { t: 1100, sample: close },
+  ];
+  if (hit(heldOpen).length !== 1) failures.push({ name: 'held open then fast close still switches', hits: hit(heldOpen) });
+  const burst = [
+    { t: 0, sample: open },
+    { t: 200, sample: close },
+    { t: 500, sample: open },
+    { t: 700, sample: close },
+    { t: 1900, sample: open },
+    { t: 2100, sample: close },
+  ];
+  const burstHits = hit(burst);
+  if (burstHits.length !== 2 || burstHits[0] !== 200 || burstHits[1] !== 2100) {
+    failures.push({ name: 'cooldown is 1500ms', hits: burstHits });
+  }
+  if (hit([{ t: 0, sample: open, enabled: false }, { t: 200, sample: close, enabled: false }]).length !== 0) {
+    failures.push({ name: 'toggle off does not switch' });
+  }
+  let id = 'wujiang';
+  const seen = [id];
+  for (let n = 0; n < 3; n++) { id = costumeAfter(id); seen.push(id); }
+  if (seen.join(',') !== 'wujiang,nvjiang,daojiang,wujiang') failures.push({ name: 'costume cycle', seen });
+  const camSrc = openStream.toString();
+  if (/audio:\s*true/.test(camSrc) || !/audio:\s*false/.test(camSrc)) failures.push({ name: 'camera still asks for audio' });
+  if (document.getElementById('micBanner')) failures.push({ name: 'mic banner still in the page' });
+  return { ok: failures.length === 0, failures };
+}
+function runKickSelfTest() {
+  const failures = [];
+  const motionSrc = MOTIONS.kick.map((phase) => phase.ok.toString() + '\n' + phase.partial.toString()).join('\n');
+  const expected = ['higherFoot(p) < 0.16', 'higherFoot(p) >= 0.24', 'atMost(higherFoot(p), 0.4, 0.35)', 'atLeast(higherFoot(p), 0.02, 0.22)'];
+  for (const bit of expected) if (!motionSrc.includes(bit)) failures.push('scoring changed: ' + bit);
+  const frames = CLIPS.kick.frames;
+  const plant = frames[0];
+  const peak = frames[1];
+  const back = frames[3];
+  if (frames.some((frame) => frame.squat !== 0)) failures.push('squat is not 0');
+  if (!(peak.liftR >= 0.35 && peak.liftR <= 0.42)) failures.push('liftR ' + peak.liftR);
+  if (!(peak.thighR >= 0.55 && peak.thighR <= 0.65)) failures.push('thighR ' + peak.thighR);
+  const peakW = kickLegWorld(peak);
+  const plantW = kickLegWorld(plant);
+  const backW = kickLegWorld(back);
+  if (peakW.fromVert < 40 || peakW.fromVert > 50) failures.push('peak thigh ' + peakW.fromVert);
+  if (peakW.shinFrom < 40 || peakW.shinFrom > 50) failures.push('peak shin ' + peakW.shinFrom);
+  if (peakW.fromVert - peakW.shinFrom > 12) failures.push('knee not extended');
+  if (plantW.fromVert > 6) failures.push('plant not down ' + plantW.fromVert);
+  if (!(backW.shinFrom + 8 < backW.fromVert)) failures.push('return knee not soft');
+  const prevLevel = game.level;
+  game.level = LEVELS.findIndex((level) => level.id === 'kick');
+  applyDemoPose(peak);
+  const read = (id) => {
+    const el = document.getElementById(id);
+    const match = el && /rotate\(([-\d.]+)deg\)/.exec(el.style.transform || '');
+    return match ? Number(match[1]) : null;
+  };
+  const thighRot = peakW.thigh - BASE.thighFront;
+  const shinRot = peakW.shin - BASE.shinFront - thighRot;
+  const gotThigh = read('demo-j-thigh-f');
+  const gotShin = read('demo-j-shin-f');
+  if (Math.abs(gotThigh - thighRot) > 0.05) failures.push('thigh spin ' + gotThigh + ' vs ' + thighRot);
+  if (Math.abs(gotShin - shinRot) > 0.05) failures.push('shin did not subtract thigh ' + gotShin + ' vs ' + shinRot);
+  const backThigh = 91 - BASE.thighBack;
+  const backShin = 91 - BASE.shinBack - backThigh;
+  if (Math.abs(read('demo-j-thigh-b') - backThigh) > 0.05) failures.push('support thigh');
+  if (Math.abs(read('demo-j-shin-b') - backShin) > 0.05) failures.push('support shin');
+  if (!/^calc\(56%( \+ 0%)?\)$/.test(demoRig.style.top || '')) failures.push('body drop ' + demoRig.style.top);
+  game.level = prevLevel;
+  applyDemoPose(demo.pose);
+  return {
+    ok: failures.length === 0,
+    failures,
+    peak: { fromVert: peakW.fromVert, shinFrom: peakW.shinFrom, squat: peak.squat, liftR: peak.liftR, thighR: peak.thighR },
+    plant: { fromVert: plantW.fromVert, shinFrom: plantW.shinFrom },
+  };
+}
+function runWeaponSelfTest() {
+  const failures = [];
+  const prev = costumeId;
+  const readRot = (id) => {
+    const el = document.getElementById(id);
+    const match = el && /rotate\(([-\d.]+)deg\)/.exec(el.style.transform || '');
+    return match ? Number(match[1]) : null;
+  };
+  mountCostume('wujiang');
+  if ((BASE.swordRest || 0) !== 0) failures.push('wujiang rest should stay 0');
+  const wImg = document.querySelector('#j-sword img');
+  if (!wImg || !wImg.style.transform.includes('rotate(-18deg)')) failures.push('wujiang image rot ' + (wImg && wImg.style.transform));
+  applyPose(nodes, basePose());
+  const wExpect = BASE.armFrontFore - BASE.sword;
+  if (Math.abs(readRot('j-sword') - wExpect) > 0.05) failures.push('wujiang spin changed');
+  const check = (id, deg) => {
+    mountCostume(id);
+    if (BASE.swordRest !== deg) failures.push(id + ' rest ' + BASE.swordRest);
+    applyPose(nodes, basePose());
+    applyPose(demoNodes, basePose());
+    const expect = BASE.armFrontFore - BASE.sword + deg;
+    if (Math.abs(readRot('j-sword') - expect) > 0.05) failures.push(id + ' player spin');
+    if (Math.abs(readRot('demo-j-sword') - expect) > 0.05) failures.push(id + ' demo spin');
+    const c = costumeOf(id);
+    const origin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
+    const img = document.querySelector('#j-sword img');
+    const demoImg = document.querySelector('#demo-j-sword img');
+    if (!img || img.style.transformOrigin !== origin) failures.push(id + ' origin ' + (img && img.style.transformOrigin));
+    if (!demoImg || demoImg.style.transformOrigin !== origin) failures.push(id + ' demo origin');
+    if (img.style.transform.includes('rotate(') && !img.style.transform.includes('rotate(0deg)') && id !== 'wujiang') {
+      failures.push(id + ' image rot should stay 0, rest lives in spin');
     }
-  }
-  g.prev = hf;
-  const fire = !!g.switch;
-  g.switch = false;
-  return !!fire && !!allowed;
+  };
+  check('nvjiang', NVJIANG_WEAPON_ROT_DEG);
+  check('daojiang', DAOJIANG_WEAPON_ROT_DEG);
+  mountCostume(prev);
+  applyPose(nodes, poseOverride || playerPose());
+  applyDemoPose(demo.pose);
+  return { ok: failures.length === 0, failures, nv: NVJIANG_WEAPON_ROT_DEG, dao: DAOJIANG_WEAPON_ROT_DEG };
 }
-function readClapSample() {
-  const analyser = clapMic.analyser;
-  const freq = clapMic.freq;
-  if (!analyser || !freq) return null;
-  analyser.getByteFrequencyData(freq);
-  const rate = (sound.ctx && sound.ctx.sampleRate) || 48000;
-  const binHz = rate / analyser.fftSize;
-  let low = 0, lowN = 0, high = 0, highN = 0, logSum = 0, sum = 0, n = 0;
-  for (let i = 0; i < freq.length; i++) {
-    const hz = i * binHz;
-    const m = freq[i] / 255;
-    if (hz < 90) continue;
-    if (hz < 1600) { low += m; lowN++; }
-    if (hz >= 1800 && hz <= 8500) { high += m; highN++; }
-    if (hz >= 400 && hz <= 8500) {
-      const v = Math.max(m, 1e-4);
-      logSum += Math.log(v);
-      sum += v;
-      n++;
-    }
-  }
-  const hf = highN ? high / highN : 0;
-  const lf = lowN ? low / lowN : 0;
-  const flat = n && sum > 0 ? Math.exp(logSum / n) / (sum / n) : 0;
-  return { hf, low: lf, flat };
-}
-// 倒數同評分唔再禁轉造型。呢兩個階段嘅口令會一路刷新抑制窗，
-// 如果仍然跟住抑制，倒數全程都收唔到拍手。突起、兩下間距、冷卻唔改。
-function clapSwitchOpen(now) {
-  const hearingGame = now < clapMic.suppressUntil || !!voiceSource;
-  return game.phase === 'countdown' || game.phase === 'live' || !hearingGame;
-}
-function pollClap(now) {
-  if (state.micStatus !== 'live' || !clapMic.analyser) return;
-  const sample = readClapSample();
-  if (!sample) return;
-  if (stepClap(clapGate, now, sample, clapSwitchOpen(now))) toggleCostume();
-}
-function releaseMic() {
-  const track = clapMic.track;
-  clapMic.track = null;
-  if (track) track.onended = null;
-  try { clapMic.input && clapMic.input.disconnect(); } catch (e) {}
-  try { clapMic.mute && clapMic.mute.disconnect(); } catch (e) {}
-  try { clapMic.analyser && clapMic.analyser.disconnect(); } catch (e) {}
-  clapMic.input = null;
-  clapMic.analyser = null;
-  clapMic.mute = null;
-  clapMic.freq = null;
-}
-function bindMic(stream) {
-  releaseMic();
-  const tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
-  const track = tracks[0];
-  if (!track || track.readyState !== 'live') {
-    state.micStatus = 'denied';
-    updateMicBanner();
-    return;
-  }
-  const ctx = resumeAudio();
-  if (!ctx) {
-    state.micStatus = 'denied';
-    updateMicBanner();
-    return;
-  }
-  try {
-    const source = ctx.createMediaStreamSource(new MediaStream([track]));
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.2;
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-    source.connect(analyser);
-    analyser.connect(mute);
-    mute.connect(ctx.destination);
-    clapMic.input = source;
-    clapMic.analyser = analyser;
-    clapMic.mute = mute;
-    clapMic.freq = new Uint8Array(analyser.frequencyBinCount);
-    clapMic.track = track;
-    state.micStatus = 'live';
-    track.onended = () => {
-      if (clapMic.track !== track) return;
-      state.micStatus = 'denied';
-      releaseMic();
-      updateMicBanner();
-    };
-  } catch (e) {
-    state.micStatus = 'denied';
-    releaseMic();
-  }
-  updateMicBanner();
-}
+
 function initialCostumeId() {
   try {
     const q = new URLSearchParams(location.search).get('costume');
@@ -2893,119 +3005,6 @@ function initialCostumeId() {
     if (COSTUME_ORDER.includes(saved)) return saved;
   } catch (e) {}
   return 'wujiang';
-}
-function freshClapGate() {
-  return { noise: 0.02, prev: 0, lastOnset: 0, cooldownUntil: 0, refractoryUntil: 0, tracking: false, peak: 0, riseAt: 0, rejected: false, switch: false };
-}
-function runClapSequence(frames) {
-  const g = freshClapGate();
-  const hits = [];
-  for (const frame of frames) {
-    if (stepClap(g, frame.t, frame, frame.allowed !== false)) hits.push(frame.t);
-  }
-  return hits;
-}
-function clapFrames(spec) {
-  const frames = [];
-  const end = spec.end || 3000;
-  for (let t = 0; t <= end; t += 20) {
-    let hf = 0.01, low = 0.01, flat = 0.3, allowed = spec.allowed !== false;
-    for (const burst of spec.bursts || []) {
-      if (t >= burst.at && t < burst.at + (burst.dur || 40)) {
-        hf = burst.hf;
-        low = burst.low;
-        flat = burst.flat;
-      }
-    }
-    if (spec.block && spec.block(t)) allowed = false;
-    frames.push({ t, hf, low, flat, allowed });
-  }
-  return frames;
-}
-function runClapSelfTest() {
-  const cases = [
-    {
-      name: 'two claps 300ms apart switch once',
-      spec: { bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 520, hf: 0.4, low: 0.04, flat: 0.6 },
-      ] },
-      expect: 1,
-    },
-    {
-      name: 'cooldown blocks a second pair',
-      spec: { end: 2200, bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
-        { at: 700, hf: 0.45, low: 0.04, flat: 0.6 },
-        { at: 980, hf: 0.45, low: 0.04, flat: 0.6 },
-      ] },
-      expect: 1,
-    },
-    {
-      name: 'pair after cooldown can switch again',
-      spec: { end: 3200, bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
-        { at: 1900, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 2250, hf: 0.4, low: 0.04, flat: 0.6 },
-      ] },
-      expect: 2,
-    },
-    {
-      name: 'sustained speech does not switch',
-      spec: { bursts: [{ at: 200, dur: 500, hf: 0.28, low: 0.22, flat: 0.08 }] },
-      expect: 0,
-    },
-    {
-      name: 'claps 80ms apart are one burst',
-      spec: { bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 280, hf: 0.4, low: 0.04, flat: 0.6 },
-      ] },
-      expect: 0,
-    },
-    {
-      name: 'claps 1s apart are too far',
-      spec: { end: 2000, bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 1300, hf: 0.42, low: 0.04, flat: 0.62 },
-      ] },
-      expect: 0,
-    },
-    {
-      name: 'disallowed window does not switch',
-      spec: { bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
-      ], block: () => true },
-      expect: 0,
-    },
-    {
-      name: 'three pairs cycle three costumes',
-      spec: { end: 4600, bursts: [
-        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
-        { at: 1900, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 2200, hf: 0.4, low: 0.04, flat: 0.6 },
-        { at: 3600, hf: 0.42, low: 0.04, flat: 0.62 },
-        { at: 3900, hf: 0.4, low: 0.04, flat: 0.6 },
-      ] },
-      expect: 3,
-    },
-  ];
-  const failures = [];
-  for (const c of cases) {
-    const hits = runClapSequence(clapFrames(c.spec));
-    if (hits.length !== c.expect) failures.push({ name: c.name, hits, expect: c.expect });
-  }
-  let id = 'wujiang';
-  const seen = [id];
-  for (let n = 0; n < 3; n++) { id = costumeAfter(id); seen.push(id); }
-  if (seen.join(',') !== 'wujiang,nvjiang,daojiang,wujiang') {
-    failures.push({ name: 'costume cycle', seen });
-  }
-  return { ok: failures.length === 0, failures };
 }
 function runThrottleSelfTest() {
   const failures = [];
@@ -3092,11 +3091,14 @@ $('btnTeacherClose').onclick = () => setTeacher(false);
 $('teacherBackdrop').onclick = () => setTeacher(false);
 $('btnHalf').onclick = () => setHalfBody(!game.halfBody);
 $('btnMute').onclick = () => setMuted(!sound.muted);
+$('btnClap').onclick = () => setVisualClap(!visualClap.enabled);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTeacher(false); });
 updateMirrorUI(); setCamStatus('off'); setModelStatus('idle'); setMode('formal'); layoutCanvases();
 preloadVoices();
 try { game.halfBody = sessionStorage.getItem('piying-half-body') === '1'; } catch (e) {}
+try { if (sessionStorage.getItem('piying-visual-clap') === '0') visualClap.enabled = false; } catch (e) {}
 updateHalfButton();
+updateClapButton();
 $('banner').hidden = true;
 labelsReady = true;
 mountCostume(initialCostumeId());
@@ -3132,7 +3134,7 @@ window.__puppet = {
       parts: rig.querySelectorAll('img').length,
       cape: !!document.getElementById('j-cape'),
       costume: costumeId,
-      micStatus: state.micStatus,
+      visualClap: visualClap.enabled,
       game: {
         level: game.level,
         name: LEVELS[game.level].name,
@@ -3180,15 +3182,24 @@ window.__puppet = {
   skeleton,
   beginLevel,
   jumpToLive,
-  seekDemo(name) { demo.hold = name; demo.lockHold = true; demo.level = game.level; },
-  releaseDemo() { demo.hold = ''; demo.lockHold = false; },
+  seekDemo(name, ratio) {
+    demo.hold = name;
+    demo.lockHold = true;
+    demo.level = game.level;
+    demo.holdRatio = typeof ratio === 'number' ? Math.max(0, Math.min(1, ratio)) : 0.5;
+  },
+  releaseDemo() { demo.hold = ''; demo.lockHold = false; demo.holdRatio = 0.5; },
   setCostume,
   toggleCostume,
-  stepClap,
-  clapSwitchOpen,
+  setVisualClap,
+  stepVisualClap,
+  visualClapSample,
   runClapSelfTest,
+  runKickSelfTest,
+  runWeaponSelfTest,
   runThrottleSelfTest,
   runVoiceSelfTest,
+  openStream,
   baseVideoConstraints,
   shouldInfer,
   voiceStatus: () => ({
