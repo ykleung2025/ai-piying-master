@@ -212,6 +212,11 @@
     min-height: 64px; min-width: 64px; padding: 10px 18px; border-radius: 18px;
     font-size: 1.25rem; background: #3a291d; color: #ffe7a3; border: 3px solid #f2b544;
   }
+  .costume-switch {
+    min-height: 64px; min-width: 132px; padding: 10px 22px; border-radius: 18px;
+    font-size: 1.35rem; font-weight: 900; background: #f2b544; color: #2a1600;
+    border: 3px solid #fff1c9;
+  }
   .kid-bar { display: flex; gap: 12px; }
   .kid-btn {
     flex: 1; min-height: 92px; border-width: 4px; border-radius: 24px;
@@ -275,7 +280,10 @@
 <div class="app">
   <header>
     <h1><span class="brand">AI 皮影戲大師</span><span class="sep">｜</span>第三階段：動作評分挑戰</h1>
-    <button class="btn teacher-launch" id="btnTeacher" type="button">⚙️ 老師設定</button>
+    <div class="toolbar">
+      <button class="btn costume-switch" id="btnCostume" type="button">轉造型</button>
+      <button class="btn teacher-launch" id="btnTeacher" type="button">⚙️ 老師設定</button>
+    </div>
   </header>
   <div class="layout">
     <div class="main-fit">
@@ -1348,6 +1356,15 @@ const NVJIANG_ARM = {
   shFront: [222, 74],
   shBack: [124, 76],
 };
+// 刀將手臂。前臂上臂嘅紅袖畫過手肘圓紋，要喺圓紋下面裁走；後臂上臂喺金扣收結，唔裁。
+// 縮放同偏移只放喺 <img>，spin() 會覆蓋 .joint 嘅 transform。
+const DAOJIANG_ARM = {
+  ARM_SCALE: 1,
+  clipBottom: 20,
+  clipRound: 14,
+  clipFront: true,
+  clipBack: false,
+};
 function baseOf(spec, a, b) {
   const p = spec[a], q = spec[b];
   return ang(q[1] - p[1], q[0] - p[0]);
@@ -1396,10 +1413,43 @@ const COSTUMES = {
     shinFrontBase: 69.77, shinBackBase: 109.09,
     sword: { pivot: [130, 572], base: -90.2, scale: 0.48, rot: -12 },
   },
+  daojiang: {
+    id: 'daojiang', dir: 'parts/daojiang/', fit: 0.46,
+    arm: DAOJIANG_ARM,
+    // 飄帶掛喺後背。翎子係頭上嘅 plume，唔係 cape。
+    cape: { pivot: [329, 16], at: [210, 160], scale: 1.55 },
+    torsoPivot: [440, 520],
+    collar: null,
+    head: { pivot: [155, 590], at: [424, 39] },
+    plume: { pivot: [64, 708], at: [340, 110], scale: 0.92 },
+    hipBack: [218, 1091], hipFront: [673, 1099],
+    shBack: [311, 141], shFront: [569, 142],
+    limb: {
+      armFrontUpper: { prox: [176, 53], distal: [136, 351] },
+      armFrontFore: { prox: [75, 29], hand: [178, 360] },
+      armBackUpper: { prox: [105, 42], distal: [152, 371] },
+      armBackFore: { prox: [453, 79], hand: [97, 214] },
+      thighFront: { prox: [103, 12], distal: [103, 106] },
+      thighBack: { prox: [98, 14], distal: [98, 122] },
+      shinFront: { prox: [92, 26] },
+      shinBack: { prox: [200, 26] },
+    },
+    shinFrontBase: 67.43, shinBackBase: 110.47,
+    sword: { pivot: [136, 760], base: -85.5, scale: 0.95, rot: -16 },
+  },
 };
 let costumeId = 'wujiang';
 let BASE = null;
-function costumeWord() { return costumeId === 'nvjiang' ? '女將' : '武將'; }
+const COSTUME_ORDER = ['wujiang', 'nvjiang', 'daojiang'];
+function costumeWord() {
+  if (costumeId === 'nvjiang') return '女將';
+  if (costumeId === 'daojiang') return '刀將';
+  return '武將';
+}
+function costumeAfter(id) {
+  const i = COSTUME_ORDER.indexOf(id);
+  return COSTUME_ORDER[(i < 0 ? 0 : i + 1) % COSTUME_ORDER.length];
+}
 function followEncourage() { return `睇住示範，跟住${costumeWord()}做。`; }
 function costumeOf(id) { return COSTUMES[id] || COSTUMES.wujiang; }
 function basesFor(c) {
@@ -1451,10 +1501,26 @@ function buildPuppet(parent, prefix, c) {
   let cape = null;
   if (c.cape) {
     cape = makeJoint(id('j-cape'), torso, 'cape.png', c.cape.pivot, rel(c.cape.at), dir);
+    if (c.cape.scale) {
+      const capeImg = cape.querySelector('img');
+      capeImg.style.transform = `scale(${c.cape.scale})`;
+      capeImg.style.transformOrigin = c.cape.pivot[0] + 'px ' + c.cape.pivot[1] + 'px';
+    }
     torso.insertBefore(cape, torso.firstChild);
   }
   if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir);
   const head = makeJoint(id('j-head'), torso, 'head.png', c.head.pivot, rel(c.head.at), dir);
+  if (c.plume) {
+    const hp = c.head.pivot;
+    const plume = makeJoint(id('j-plume'), head, 'plume.png', c.plume.pivot, [c.plume.at[0] - hp[0], c.plume.at[1] - hp[1]], dir);
+    if (c.plume.scale) {
+      const plumeImg = plume.querySelector('img');
+      plumeImg.style.transform = `scale(${c.plume.scale})`;
+      plumeImg.style.transformOrigin = c.plume.pivot[0] + 'px ' + c.plume.pivot[1] + 'px';
+    }
+    const headImg = head.querySelector('img');
+    if (headImg) head.insertBefore(plume, headImg);
+  }
   const arm = c.arm || null;
   const scaled = (d) => (arm ? [d[0] * arm.ARM_SCALE, d[1] * arm.ARM_SCALE] : d);
   const thighB = makeJoint(id('j-thigh-b'), parent, 'thigh-back.png', L.thighBack.prox, rel(c.hipBack), dir);
@@ -1477,9 +1543,15 @@ function buildPuppet(parent, prefix, c) {
       img.style.transformOrigin = pivot[0] + 'px ' + pivot[1] + 'px';
       if (clip) img.style.clipPath = `inset(0 0 ${arm.clipBottom}% 0 round ${arm.clipRound}px)`;
     };
-    fitArm(armB, L.armBackUpper.prox, true);
+    const clipSide = (side) => {
+      if (!arm.clipBottom) return false;
+      if (side === 'back' && arm.clipBack === false) return false;
+      if (side === 'front' && arm.clipFront === false) return false;
+      return true;
+    };
+    fitArm(armB, L.armBackUpper.prox, clipSide('back'));
     fitArm(foreB, L.armBackFore.prox, false);
-    fitArm(armF, L.armFrontUpper.prox, true);
+    fitArm(armF, L.armFrontUpper.prox, clipSide('front'));
     fitArm(foreF, L.armFrontFore.prox, false);
     const torsoImg = [...torso.children].find((el) => el.tagName === 'IMG');
     if (torsoImg) torso.insertBefore(armB, torsoImg);
@@ -1508,19 +1580,19 @@ function refreshCostumeLabels() {
   const chip = $('poseChip');
   if (chip && game.phase === 'demo') chip.textContent = '你嘅' + word;
   const enc = $('encourage');
-  if (enc && (enc.textContent === '睇住示範，跟住武將做。' || enc.textContent === '睇住示範，跟住女將做。')) {
+  if (enc && /^睇住示範，跟住(武將|女將|刀將)做。$/.test(enc.textContent)) {
     enc.textContent = followEncourage();
   }
   const b = $('banner');
-  if (b && !b.hidden && (b.textContent.includes('武將') || b.textContent.includes('女將'))) {
-    b.textContent = b.textContent.replace(/武將|女將/g, word);
+  if (b && !b.hidden && (b.textContent.includes('武將') || b.textContent.includes('女將') || b.textContent.includes('刀將'))) {
+    b.textContent = b.textContent.replace(/武將|女將|刀將/g, word);
     bannerKey = (b.classList.contains('info') ? 'info' : '') + b.textContent;
   }
 }
 function setCostume(id) {
   if (!COSTUMES[id] || id === costumeId) return;
   mountCostume(id);
-  const note = costumeId === 'nvjiang' ? '轉咗做女將。' : '轉咗做武將。';
+  const note = `轉咗做${costumeWord()}。`;
   setBanner(note, 'info');
   clearTimeout(setCostume.timer);
   setCostume.timer = setTimeout(() => {
@@ -1529,7 +1601,7 @@ function setCostume(id) {
   }, 1600);
 }
 function toggleCostume() {
-  setCostume(costumeId === 'nvjiang' ? 'wujiang' : 'nvjiang');
+  setCostume(costumeAfter(costumeId));
 }
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
@@ -2707,9 +2779,9 @@ function bindMic(stream) {
 function initialCostumeId() {
   try {
     const q = new URLSearchParams(location.search).get('costume');
-    if (q === 'nvjiang' || q === 'wujiang') return q;
+    if (COSTUME_ORDER.includes(q)) return q;
     const saved = sessionStorage.getItem('piying-costume');
-    if (saved === 'nvjiang' || saved === 'wujiang') return saved;
+    if (COSTUME_ORDER.includes(saved)) return saved;
   } catch (e) {}
   return 'wujiang';
 }
@@ -2800,11 +2872,29 @@ function runClapSelfTest() {
       ], block: () => true },
       expect: 0,
     },
+    {
+      name: 'three pairs cycle three costumes',
+      spec: { end: 4600, bursts: [
+        { at: 200, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 500, hf: 0.4, low: 0.04, flat: 0.6 },
+        { at: 1900, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 2200, hf: 0.4, low: 0.04, flat: 0.6 },
+        { at: 3600, hf: 0.42, low: 0.04, flat: 0.62 },
+        { at: 3900, hf: 0.4, low: 0.04, flat: 0.6 },
+      ] },
+      expect: 3,
+    },
   ];
   const failures = [];
   for (const c of cases) {
     const hits = runClapSequence(clapFrames(c.spec));
     if (hits.length !== c.expect) failures.push({ name: c.name, hits, expect: c.expect });
+  }
+  let id = 'wujiang';
+  const seen = [id];
+  for (let n = 0; n < 3; n++) { id = costumeAfter(id); seen.push(id); }
+  if (seen.join(',') !== 'wujiang,nvjiang,daojiang,wujiang') {
+    failures.push({ name: 'costume cycle', seen });
   }
   return { ok: failures.length === 0, failures };
 }
@@ -2822,6 +2912,7 @@ $('btnNext').onclick = () => {
   if (game.phase === 'complete' || isLastPlayable()) beginLevel(0);
   else beginLevel(game.level + 1);
 };
+$('btnCostume').onclick = () => { unlockAudio(); toggleCostume(); };
 $('btnTeacher').onclick = () => { unlockAudio(); setTeacher(true); };
 $('btnTeacherClose').onclick = () => setTeacher(false);
 $('teacherBackdrop').onclick = () => setTeacher(false);
