@@ -77,7 +77,7 @@
     pointer-events: none; user-select: none; z-index: 0;
   }
   .puppet-rig {
-    position: absolute; left: 50%; top: 56%; width: 0; height: 0; z-index: 1;
+    position: absolute; left: 50%; top: 63%; width: 0; height: 0; z-index: 1;
     --rig-fit: 1;
     transform: translate(-50%, 0) scale(calc(var(--rig-fit) * min(calc(100cqi / 2500px), calc(100cqb / 1406px))));
     transform-origin: 0 0;
@@ -524,10 +524,11 @@ resetFilters();
 
 const REST = {
   torso: 0, head: -0.05,
-  elevL: 1.2, bendL: 0.25,
-  elevR: 0.95, bendR: 0.15,
-  thighL: -0.66, kneeL: 0.87,
-  thighR: 0.73, kneeR: 0.84,
+  // 鏡頭未開、或者只見到上半身時嘅休息姿勢。手自然垂低，雙腿收窄，唔好一字馬。
+  elevL: 0.32, bendL: 0.50,
+  elevR: 0.26, bendR: 0.55,
+  thighL: -0.22, kneeL: 0.87,
+  thighR: 0.25, kneeR: 0.84,
 };
 const puppet = {
   facing: 1,
@@ -1347,7 +1348,7 @@ const ang = (dy, dx) => Math.atan2(dy, dx) * DEG;
 // 縮放同偏移只放喺 <img>（transform-origin = 該件軸心）。spin() 會覆蓋 .joint 嘅 transform。
 // 女將組裝。上臂喺手肘圓紋以下裁走長袖，前臂由圓紋中心接出。
 const NVJIANG_ARM = {
-  ARM_SCALE: 0.80,
+  ARM_SCALE: 0.95,
   LEG_SCALE: 1,
   clipBottom: 36, // inset(0 0 N% 0)，前、後上臂都裁
   clipRound: 14,
@@ -1383,14 +1384,17 @@ function baseOf(spec, a, b) {
   return ang(q[1] - p[1], q[0] - p[0]);
 }
 // 女將、刀將武器休息角（度）。柄嘅 transform-origin 仍然鎖喺手心，呢個數只轉尖嘅方向。
-// 數值係對過自然休息姿勢：刀尖朝上（向天、喺手上面），刃仍然向外。武將唔用呢兩個數。
-// 對過畫面之後，預期可以再 ±15° 微調。
-const NVJIANG_WEAPON_ROT_DEG = -110;
-const DAOJIANG_WEAPON_ROT_DEG = -80;
+// 每幀同前臂一齊計（見 applyPose 嘅 sword spin），render / spin 唔會清走。
+// 刀尖斜指向地下，刀刃朝外。武將唔用呢兩個數。對過畫面之後可以再 ±15° 微調。
+const NVJIANG_WEAPON_ROT_DEG = -62;
+const DAOJIANG_WEAPON_ROT_DEG = -55;
 // 鏡面後握位離咗手心。呢兩個數係圖像素，乘武器 scale 後加喺刀圖 left/top，把柄心搬返 pivot。
 // 女將圖闊 184，原握位 x=134 翻到 x=49，要 +85。刀將圖闊 281，x=183 翻到 x=97，要 +86。
 const NVJIANG_WEAPON_NUDGE = [85, 0];
 const DAOJIANG_WEAPON_NUDGE = [86, 0];
+// 刀身約放大 15%（女將原 0.88、刀將原 0.70）。再乘 ARM_SCALE 先至係畫面上嘅 scale。
+const NVJIANG_SWORD_SCALE = 1.012;
+const DAOJIANG_SWORD_SCALE = 0.805;
 const COSTUMES = {
   wujiang: {
     id: 'wujiang', dir: 'parts/', fit: 1, cape: null,
@@ -1415,8 +1419,8 @@ const COSTUMES = {
   nvjiang: {
     id: 'nvjiang', dir: 'parts/nvjiang/', fit: 0.72,
     arm: NVJIANG_ARM,
-    // 飄帶根部掛喺頸後。呢張紙沒有領片。
-    cape: { pivot: [198, 12], at: [160, 48] },
+    // 飄帶掛喺後肩、軀幹背面，向後側斜垂。唔好由頸後直掉落兩腿中間。
+    cape: { pivot: [198, 12], at: [78, 108], rot: 58 },
     torsoPivot: [184, 252],
     collar: null,
     head: { pivot: [161, 402], at: [171, 36] },
@@ -1432,7 +1436,7 @@ const COSTUMES = {
       shinFront: { prox: [52, 29], axis: [62, 150] },
       shinBack: { prox: [173, 29], axis: [163, 150] },
     },
-    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0, rest: NVJIANG_WEAPON_ROT_DEG, nudge: NVJIANG_WEAPON_NUDGE },
+    sword: { pivot: [134, 596], base: -104, scale: NVJIANG_SWORD_SCALE, rot: 0, rest: NVJIANG_WEAPON_ROT_DEG, nudge: NVJIANG_WEAPON_NUDGE },
   },
   daojiang: {
     id: 'daojiang', dir: 'parts/daojiang/', fit: 0.42,
@@ -1455,7 +1459,7 @@ const COSTUMES = {
       shinFront: { prox: [98, 29], axis: [104, 180] },
       shinBack: { prox: [193, 28], axis: [183, 180] },
     },
-    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0, rest: DAOJIANG_WEAPON_ROT_DEG, nudge: DAOJIANG_WEAPON_NUDGE },
+    sword: { pivot: [183, 932], base: -106, scale: DAOJIANG_SWORD_SCALE, rot: 0, rest: DAOJIANG_WEAPON_ROT_DEG, nudge: DAOJIANG_WEAPON_NUDGE },
   },
 };
 let costumeId = 'wujiang';
@@ -1552,6 +1556,7 @@ function buildPuppet(parent, prefix, c) {
       capeImg.style.transform = `scale(${c.cape.scale})`;
       capeImg.style.transformOrigin = c.cape.pivot[0] + 'px ' + c.cape.pivot[1] + 'px';
     }
+    if (c.cape.rot) spin(cape, c.cape.rot);
     torso.insertBefore(cape, torso.firstChild);
   }
   if (c.collar) makeJoint(id('j-collar'), torso, 'collar.png', c.collar.pivot, rel(c.collar.at), dir, '領');
@@ -1663,9 +1668,14 @@ function toggleCostume(fromClap) {
 }
 function spin(node, deg) { node.style.transform = `rotate(${deg}deg)`; }
 
+// 戲台木地板。兩個 rig 共用。CSS .puppet-rig top 要同呢個數一致。
+const RIG_TOP_PCT = 63;
+function rigTopCss(extraPct) {
+  return `calc(${RIG_TOP_PCT}% + ${extraPct || 0}%)`;
+}
 function setDemoDrop(dropPct) {
   demoRig.style.marginTop = '0px';
-  demoRig.style.top = `calc(56% + ${dropPct}%)`;
+  demoRig.style.top = rigTopCss(dropPct);
 }
 function spinLinked(thighNode, shinNode, thighWorld, shinWorld, thighBase, shinBase) {
   const thighRot = thighWorld - thighBase;
@@ -1734,10 +1744,16 @@ function applyPose(n, p) {
   spin(n.head, (p.head || 0) * DEG * 0.5 + bow * 0.25);
   const front = 90 - p.elevR * DEG;
   const back = 90 + p.elevL * DEG;
-  spin(n.armF, front - BASE.armFrontUpper);
-  spin(n.foreF, (front + p.bendR * DEG * 0.35) - BASE.armFrontFore);
-  spin(n.armB, back - BASE.armBackUpper);
-  spin(n.foreB, (back + p.bendL * DEG * 0.75) - BASE.armBackFore);
+  // 前臂、小腿係上臂、大腿嘅子關節。子層旋轉要減走父層已經轉咗嘅角度，
+  // 否則世界角會被父層再加一次，手肘反折、雙腳外八。
+  const upperF = front - BASE.armFrontUpper;
+  const foreWorldF = front + p.bendR * DEG * 0.35;
+  const upperB = back - BASE.armBackUpper;
+  const foreWorldB = back + p.bendL * DEG * 0.75;
+  spin(n.armF, upperF);
+  spin(n.foreF, foreWorldF - BASE.armFrontFore - upperF);
+  spin(n.armB, upperB);
+  spin(n.foreB, foreWorldB - BASE.armBackFore - upperB);
   // swordRest 係女將／刀將休息角。每幀同前臂一齊計，唔會被 spin 清走。武將呢個數係 0。
   spin(n.sword, BASE.armFrontFore - BASE.sword + (BASE.swordRest || 0));
   const tFront = 90 - p.thighR * DEG;
@@ -1746,12 +1762,14 @@ function applyPose(n, p) {
   const liftB = p.liftL || 0;
   const lift = Math.max(liftF, liftB);
   const squat = (p.squat || 0) * (1 - lift * 0.75);
-  spin(n.thighF, tFront - squat * 42 - liftF * 62 - BASE.thighFront);
-  spin(n.thighB, tBack + squat * 42 + liftB * 62 - BASE.thighBack);
+  const thighF = tFront - squat * 42 - liftF * 62 - BASE.thighFront;
+  const thighB = tBack + squat * 42 + liftB * 62 - BASE.thighBack;
+  spin(n.thighF, thighF);
+  spin(n.thighB, thighB);
   const shinFrontTarget = liftF > 0.2 ? (tFront - liftF * 25) : (92 + squat * 8);
   const shinBackTarget = liftB > 0.2 ? (tBack + liftB * 20) : (88 - squat * 6);
-  spin(n.shinF, shinFrontTarget - BASE.shinFront);
-  spin(n.shinB, shinBackTarget - BASE.shinBack);
+  spin(n.shinF, shinFrontTarget - BASE.shinFront - thighF);
+  spin(n.shinB, shinBackTarget - BASE.shinBack - thighB);
   return squat;
 }
 
@@ -1773,7 +1791,7 @@ function renderPuppet() {
   const ox = clamp(puppet.sway, -0.1, 0.1);
   const oy = clamp(puppet.stageY, -0.05, 0.05);
   rig.style.left = `calc(50% + ${ox * 100}%)`;
-  rig.style.top = `calc(56% + ${oy * 100 + squat * 9}%)`;
+  rig.style.top = rigTopCss(oy * 100 + squat * 9);
   rig.style.marginTop = '0px';
   rig.style.marginLeft = '0px';
 }
@@ -2344,6 +2362,7 @@ function stallGameClock(now) {
 }
 function gameTick(now) {
   if (state.camStatus !== 'on' && !state.useInject) {
+    tickDemo(now);
     stallGameClock(now);
     return;
   }
@@ -2958,7 +2977,7 @@ function runKickSelfTest() {
   const backShin = 91 - BASE.shinBack - backThigh;
   if (Math.abs(read('demo-j-thigh-b') - backThigh) > 0.05) failures.push('support thigh');
   if (Math.abs(read('demo-j-shin-b') - backShin) > 0.05) failures.push('support shin');
-  if (!/^calc\(56%( \+ 0%)?\)$/.test(demoRig.style.top || '')) failures.push('body drop ' + demoRig.style.top);
+  if (!new RegExp('^calc\\(' + RIG_TOP_PCT + '%( \\+ 0%)?\\)$').test(demoRig.style.top || '')) failures.push('body drop ' + demoRig.style.top);
   game.level = prevLevel;
   applyDemoPose(demo.pose);
   return {
@@ -2967,6 +2986,66 @@ function runKickSelfTest() {
     peak: { fromVert: peakW.fromVert, shinFrom: peakW.shinFrom, squat: peak.squat, liftR: peak.liftR, thighR: peak.thighR },
     plant: { fromVert: plantW.fromVert, shinFrom: plantW.shinFrom },
   };
+}
+function readJointRot(id) {
+  const el = document.getElementById(id);
+  const match = el && /rotate\(([-\d.]+)deg\)/.exec(el.style.transform || '');
+  return match ? Number(match[1]) : null;
+}
+function runJointLinkSelfTest() {
+  const failures = [];
+  const prev = costumeId;
+  const pose = {
+    elevL: 0.4, bendL: 0.5, elevR: 0.3, bendR: 0.4,
+    torso: 0, head: 0,
+    thighL: -0.3, thighR: 0.35, kneeL: 0.4, kneeR: 0.4,
+    liftL: 0, liftR: 0, squat: 0.2,
+  };
+  const checkNodes = (id, prefix) => {
+    const front = 90 - pose.elevR * DEG;
+    const back = 90 + pose.elevL * DEG;
+    const upperF = readJointRot(prefix + 'j-arm-f');
+    const foreF = readJointRot(prefix + 'j-fore-f');
+    const upperB = readJointRot(prefix + 'j-arm-b');
+    const foreB = readJointRot(prefix + 'j-fore-b');
+    const thighF = readJointRot(prefix + 'j-thigh-f');
+    const shinF = readJointRot(prefix + 'j-shin-f');
+    const thighB = readJointRot(prefix + 'j-thigh-b');
+    const shinB = readJointRot(prefix + 'j-shin-b');
+    const foreWorldF = front + pose.bendR * DEG * 0.35;
+    const foreWorldB = back + pose.bendL * DEG * 0.75;
+    const tFront = 90 - pose.thighR * DEG;
+    const tBack = 90 - pose.thighL * DEG;
+    const shinFrontTarget = 92 + pose.squat * 8;
+    const shinBackTarget = 88 - pose.squat * 6;
+    const world = (parent, child, base) => parent + child + base;
+    const expect = [
+      ['foreF', world(upperF, foreF, BASE.armFrontFore), foreWorldF],
+      ['foreB', world(upperB, foreB, BASE.armBackFore), foreWorldB],
+      ['shinF', world(thighF, shinF, BASE.shinFront), shinFrontTarget],
+      ['shinB', world(thighB, shinB, BASE.shinBack), shinBackTarget],
+    ];
+    for (const [name, got, target] of expect) {
+      if (got == null || !Number.isFinite(got) || Math.abs(got - target) > 0.05) {
+        failures.push(id + ' ' + prefix + name + ' world ' + got + ' vs ' + target);
+      }
+    }
+    const foreExpect = foreWorldF - BASE.armFrontFore - upperF;
+    const shinExpect = shinFrontTarget - BASE.shinFront - thighF;
+    if (Math.abs(foreF - foreExpect) > 0.05) failures.push(id + ' ' + prefix + 'fore not parent-relative');
+    if (Math.abs(shinF - shinExpect) > 0.05) failures.push(id + ' ' + prefix + 'shin not parent-relative');
+  };
+  for (const id of COSTUME_ORDER) {
+    mountCostume(id);
+    applyPose(nodes, pose);
+    applyPose(demoNodes, pose);
+    checkNodes(id, '');
+    checkNodes(id, 'demo-');
+  }
+  mountCostume(prev);
+  applyPose(nodes, poseOverride || playerPose());
+  applyDemoPose(demo.pose);
+  return { ok: failures.length === 0, failures };
 }
 function runWeaponSelfTest() {
   const failures = [];
@@ -3208,6 +3287,7 @@ window.__puppet = {
   visualClapSample,
   runClapSelfTest,
   runKickSelfTest,
+  runJointLinkSelfTest,
   runWeaponSelfTest,
   runThrottleSelfTest,
   runVoiceSelfTest,
@@ -3221,6 +3301,25 @@ window.__puppet = {
     raw: voiceRaw.size,
   }),
 };
+if (new URLSearchParams(location.search).has('linktest')) {
+  const report = runJointLinkSelfTest();
+  document.title = report.ok ? 'LINK_OK' : 'LINK_FAIL';
+  const pre = document.createElement('pre');
+  pre.id = 'linktest';
+  pre.textContent = JSON.stringify(report);
+  document.body.appendChild(pre);
+}
+if (new URLSearchParams(location.search).has('postest')) {
+  const link = runJointLinkSelfTest();
+  const weapon = runWeaponSelfTest();
+  const kick = runKickSelfTest();
+  const ok = link.ok && weapon.ok && kick.ok;
+  document.title = ok ? 'POSE_OK' : 'POSE_FAIL';
+  const pre = document.createElement('pre');
+  pre.id = 'postest';
+  pre.textContent = JSON.stringify({ ok, link, weapon, kick });
+  document.body.appendChild(pre);
+}
 if (new URLSearchParams(location.search).has('claptest')) {
   const report = runClapSelfTest();
   document.title = report.ok ? 'CLAP_OK' : 'CLAP_FAIL';
