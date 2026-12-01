@@ -1387,6 +1387,10 @@ function baseOf(spec, a, b) {
 // 對過畫面之後，預期可以再 ±15° 微調。
 const NVJIANG_WEAPON_ROT_DEG = -110;
 const DAOJIANG_WEAPON_ROT_DEG = -80;
+// 鏡面後握位離咗手心。呢兩個數係圖像素，乘武器 scale 後加喺刀圖 left/top，把柄心搬返 pivot。
+// 女將圖闊 184，原握位 x=134 翻到 x=49，要 +85。刀將圖闊 281，x=183 翻到 x=97，要 +86。
+const NVJIANG_WEAPON_NUDGE = [85, 0];
+const DAOJIANG_WEAPON_NUDGE = [86, 0];
 const COSTUMES = {
   wujiang: {
     id: 'wujiang', dir: 'parts/', fit: 1, cape: null,
@@ -1428,7 +1432,7 @@ const COSTUMES = {
       shinFront: { prox: [52, 29], axis: [62, 150] },
       shinBack: { prox: [173, 29], axis: [163, 150] },
     },
-    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0, rest: NVJIANG_WEAPON_ROT_DEG },
+    sword: { pivot: [134, 596], base: -104, scale: 0.88, rot: 0, rest: NVJIANG_WEAPON_ROT_DEG, nudge: NVJIANG_WEAPON_NUDGE },
   },
   daojiang: {
     id: 'daojiang', dir: 'parts/daojiang/', fit: 0.42,
@@ -1451,7 +1455,7 @@ const COSTUMES = {
       shinFront: { prox: [98, 29], axis: [104, 180] },
       shinBack: { prox: [193, 28], axis: [183, 180] },
     },
-    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0, rest: DAOJIANG_WEAPON_ROT_DEG },
+    sword: { pivot: [183, 932], base: -106, scale: 0.7, rot: 0, rest: DAOJIANG_WEAPON_ROT_DEG, nudge: DAOJIANG_WEAPON_NUDGE },
   },
 };
 let costumeId = 'wujiang';
@@ -1575,6 +1579,10 @@ function buildPuppet(parent, prefix, c) {
   const swordScale = c.sword.scale * armScale;
   swordImg.style.transform = `scale(${swordScale}) rotate(${c.sword.rot}deg)`;
   swordImg.style.transformOrigin = c.sword.pivot[0] + 'px ' + c.sword.pivot[1] + 'px';
+  if (c.sword.nudge) {
+    swordImg.style.left = (-c.sword.pivot[0] + c.sword.nudge[0] * swordScale) + 'px';
+    swordImg.style.top = (-c.sword.pivot[1] + c.sword.nudge[1] * swordScale) + 'px';
+  }
   const fitImg = (node, pivot, scale, clip) => {
     const img = node.querySelector('img');
     img.style.transform = `scale(${scale})`;
@@ -1592,6 +1600,8 @@ function buildPuppet(parent, prefix, c) {
     fitImg(foreB, L.armBackFore.prox, armScale, false);
     fitImg(armF, L.armFrontUpper.prox, armScale, clipSide('front'));
     fitImg(foreF, L.armFrontFore.prox, armScale, false);
+    // 拳頭畫喺前臂圖。刀係前臂子層，預設蓋住拳頭。女將、刀將將前臂提高，拳頭先至喺刀上面。
+    foreF.querySelector('img').style.zIndex = '2';
     if (legScale !== 1) {
       fitImg(thighB, L.thighBack.prox, legScale, false);
       fitImg(shinB, L.shinBack.prox, legScale, false);
